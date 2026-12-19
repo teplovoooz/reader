@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'">
+<title>Ридер</title><link rel="stylesheet" href="style.css">
+</head><body>
+<main id="home">
+<header><svg width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#2347c7"/><path fill="white" d="M9 13Q16 12 23 16V36Q16 32 9 33ZM25 16Q32 12 39 13V33Q32 32 25 36Z"/><path fill="#ffba59" d="M30 11H35V24L32.5 22L30 24Z"/></svg>Ридер</header>
+<div id="hero">
+<svg width="210" height="132" viewBox="0 0 210 132" aria-hidden="true">
+<circle cx="105" cy="68" r="63" fill="#ffffff" opacity=".48"/>
+<g fill="#839fff"><path d="M24 24l2 7 7 2-7 2-2 7-2-7-7-2 7-2zM175 6l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/><circle cx="194" cy="91" r="3"/></g>
+<g transform="rotate(-16 67 83)"><rect x="34" y="34" width="70" height="86" rx="10" fill="#198361"/><path stroke="#baf4d3" stroke-width="3" d="M45 51h46M45 62h46M45 73h46M45 84h46M57 50v35"/><path stroke="#fff" stroke-width="5" d="M47 93l14 16m0-16-14 16"/></g>
+<g transform="rotate(16 146 83)"><rect x="108" y="34" width="70" height="86" rx="10" fill="#ed7547"/><circle cx="149" cy="64" r="17" fill="#ffd7ae"/><path d="M149 44V64H169A20 20 0 0 0 149 44" fill="#fff"/><path stroke="white" stroke-width="4" fill="none" d="M152 109V92h7a5 5 0 0 1 0 10h-7"/></g>
+<rect x="67" y="13" width="76" height="107" rx="10" fill="#2347c7"/><rect x="67" y="9" width="76" height="105" rx="10" fill="white"/>
+<path stroke="#4774eb" stroke-width="5" stroke-linecap="round" d="M82 28h26M82 41h46M82 53h46M82 65h33"/>
+<path stroke="#2347c7" stroke-width="5" fill="none" d="M89 80l6 19h3l7-15 7 15h3l6-19"/>
+</svg>
+<h1>Ваши документы</h1><p>Word, PowerPoint и Excel</p>
+<button id="pick"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 19V5q0-1 1-1h6l2 3h8v4M3 19l3-8h16l-3 8z"/></svg>Открыть файл</button></div>
+<div class="row"><h2>Недавние</h2><button id="clear">Очистить</button></div>
+<div id="recent"></div>
+</main>
+<div id="viewer" hidden><nav><button id="back" aria-label="Назад">←</button><strong id="title"></strong><button id="edit" hidden>Изменить</button></nav>
+<div id="tools" hidden><span id="hint" role="status"></span><button id="save" disabled>Сохранить как…</button></div>
+<div id="editBar" hidden></div>
+<div id="fields" hidden></div>
+<div id="tabs"></div><div id="status"></div><div id="content"><div id="bounds"><div id="page"></div></div></div>
+</div>
+<script src="zip.js"></script><script src="word.js"></script><script src="excel.js"></script><script src="reader.js"></script>
+<div id="filterBox" hidden><div id="filterPanel">
+<strong id="filterTitle"></strong><input id="search" type="search" placeholder="Поиск значений">
+<div class="filterActions"><button id="all">Выбрать все</button><button id="none">Снять выбор</button></div>
+<div id="values"></div>
+<div class="filterActions"><button id="cancelFilter">Отмена</button><button id="clearFilter">Сбросить</button><button id="applyFilter">Применить</button></div>
+</div></div>
+<script src="editor.js"></script><script src="filters.js"></script><script src="format.js"></script><script src="calc.js"></script></body></html>
