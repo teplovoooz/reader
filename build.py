@@ -25,8 +25,8 @@ if not key.exists():
     os.environ['READER_PASS']=secret.read_text()
     run(jdk/'keytool.exe','-genkeypair','-keystore',key,'-alias','reader','-storepass:env','READER_PASS','-keyalg','RSA','-keysize',2048,'-validity',10000,'-dname','CN=Reader')
 sign=[jdk/'java.exe','-jar',tools/'lib/apksigner.jar']
-run(*sign,'sign','--ks',key,'--ks-pass','file:'+str(secret),'--v4-signing-enabled','false','--out','Reader.apk',base/'aligned.apk')
-run(*sign,'verify','--verbose','Reader.apk')
+run(*sign,'sign','--ks',key,'--ks-pass','file:'+str(secret),'--v4-signing-enabled','false','--out','AllRead.apk',base/'aligned.apk')
+run(*sign,'verify','--verbose','AllRead.apk')
 
 
 

@@ -3,7 +3,8 @@ body{background:#f5f6f8;color:#202633}
 #status button{margin:8px auto 0;color:var(--brand);font-weight:bold}
 #home{padding:22px 18px 36px}
 header{margin-bottom:20px;font-size:26px}
-header svg{width:36px;height:36px}
+header svg:first-child{width:50px;height:45px}
+header svg:last-child{width:137px;height:29px}
 .fileSearch{background:white;border:1px solid #e3e5e9;padding:0 14px;display:flex;align-items:center;gap:12px;border-radius:12px;color:#77808e}
 .fileSearch input{width:100%;height:44px;background:transparent;border:0;outline:0;font:inherit}
 .fileSearch:focus-within{border-color:#2255b0}
@@ -17,6 +18,12 @@ header svg{width:36px;height:36px}
 #create [data-type=pptx] svg{fill:#cc5029}
 #pick{height:48px;margin:14px 0 0;background:#204f9c;border-radius:11px}
 #recent{border-radius:12px}
+.types{text-align:center;color:#5d6879;font-size:13px;margin:10px 0 0}
+#recent .pdf{background:#ffebeb;color:#ab2424}
+#viewer[data-type=pdf]{--brand:#a82932;background:#dedfe2}
+.pdfSheet{position:absolute;background:white;box-shadow:0 2px 6px #0002;display:grid;place-items:center;overflow:hidden}
+.pdfSheet img{position:absolute;inset:0;width:100%;height:100%}
+.pdfSheet button{color:var(--brand);font-size:28px}
 #recent button{padding:12px 14px}
 #recent small{font-size:22px;color:#7a8497}
 #home .row{margin-top:16px}

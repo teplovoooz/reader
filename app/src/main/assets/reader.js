@@ -6,6 +6,7 @@ const bounds=$('bounds');
 const pageCount=$('pageCount');
 let pageStarts=[],pageFrame=0;
 function measurePages(){
+    if(editor?.ext==='pdf'){updateCount();return}
     pageStarts=[];
     const word=editor?.ext==='docx';
     const sheets=content.querySelectorAll(word?'section.docx':'.docPage');
@@ -26,7 +27,7 @@ function updateCount(){
     pageCount.hidden=!pageStarts.length || pane.hidden;
     if(pageCount.hidden)return;
     const scroll=pane.scrollTop, max=pane.scrollHeight-pane.clientHeight;
-    const focus=(scroll+pane.clientHeight/2)/scale;
+    const focus=(scroll+pane.clientHeight*(editor?.ext==='pdf' ? 0.15 : 0.5))/scale;
     let index=0;
     if(scroll>1){
         if(scroll>=max-1)index=pageStarts.length-1;
@@ -51,7 +52,7 @@ pageCount.onclick=()=>{
     const n=Number(prompt('Номер страницы от 1 до '+pageStarts.length,pageCount.textContent.split('/')[0]));
     if(!Number.isInteger(n) || n<1 || n>pageStarts.length)return;
     const start=pageStarts[n-1],end=pageStarts[n]??pageHeight;
-    if((end-start)*scale<pane.clientHeight){
+    if(editor?.ext!=='pdf' && (end-start)*scale<pane.clientHeight){
         fitting=false;
         zoomTo(pane.clientHeight/(end-start)+.01,0,0);
     }
@@ -60,6 +61,7 @@ pageCount.onclick=()=>{
 };
 let pageWidth=1,pageHeight=1;
 function paint(){
+    if(editor?.ext==='pdf')schedulePdf();
     if(content.lastElementChild?.classList.contains('slidePage')){
         const page=content.lastElementChild;
         const space=Math.max(0,Math.ceil(pane.clientHeight/scale)-page.offsetHeight-page.previousElementSibling.offsetHeight);
@@ -67,7 +69,9 @@ function paint(){
         pageHeight=content.scrollHeight;
     }
     bounds.style.width=Math.ceil(pageWidth*scale)+'px';
-    bounds.style.height=Math.ceil(pageHeight*scale)+'px';
+    const lastStart=pageStarts[pageStarts.length-1]||0;
+    const height=editor?.ext==='pdf'?Math.max(pageHeight*scale,lastStart*scale+pane.clientHeight):pageHeight*scale;
+    bounds.style.height=Math.ceil(height)+'px';
     content.style.transform='scale('+scale+')';
     countAfterScroll();
 }
@@ -151,6 +155,7 @@ $('back').onclick=()=>leaveDocument();
 $('clear').onclick=()=>{Reader.clear();recent([])};
 recent(JSON.parse(Reader.recent()));
 function loading(){
+    disposePdf();
     pageStarts=[];
     pageCount.hidden=true;
     scale=1;
@@ -159,13 +164,13 @@ function loading(){
     content.style.width='auto';
     $('home').hidden=true;
     $('viewer').hidden=false;
-    $('title').textContent='Ридер';
+    $('title').textContent='AllRead';
     $('status').textContent='Открываем файл…';
     content.replaceChildren();
     tabs.replaceChildren();
 }
 function unsupported(){
-    $('status').textContent='Выберите документ DOC, DOCX, PPT, PPTX, XLS или XLSX.';
+    $('status').textContent='Выберите PDF, DOC, DOCX, PPT, PPTX, XLS или XLSX.';
 }
 function tooLarge(){
     $('status').textContent='Размер файла превышает 40 МБ.';
@@ -197,14 +202,17 @@ async function readFile(name,create=false,ticket=0,cached=false){
         await renderFile(data,ext);
         $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);
         $('status').textContent='';
-        if(ticket)Reader.opened(ticket);
-        if(cached){
-            $('title').textContent='Копия · '+name;
-            $('status').textContent='Оригинал недоступен. Открыта последняя сохранённая копия.';
-            add($('status'),'button','Понятно').onclick=()=>{$('status').textContent=''};
-        }
+        confirmOpen(name,ticket,cached);
         if(create){await toggleEditor();changed()}
     }catch(error){console.error(error);failed()}
+}
+function confirmOpen(name,ticket,cached){
+    if(ticket)Reader.opened(ticket);
+    if(cached){
+        $('title').textContent='Копия · '+name;
+        $('status').textContent='Оригинал недоступен. Открыта последняя сохранённая копия.';
+        add($('status'),'button','Понятно').onclick=()=>{$('status').textContent=''};
+    }
 }
 async function renderFile(data,ext){
         pageStarts=[];

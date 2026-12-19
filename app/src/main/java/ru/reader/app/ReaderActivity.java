@@ -17,6 +17,7 @@ public class ReaderActivity extends Activity {
     private SharedPreferences prefs;
     private volatile Uri current;
     private volatile File localCopy;
+    private volatile PdfBook pdf;
     private JSONObject pending;
     private boolean viewing;
     private int generation;
@@ -57,6 +58,13 @@ public class ReaderActivity extends Activity {
                     }
                     if(url.startsWith(ROOT)){
                         String file=url.substring(ROOT.length());
+                        PdfBook book=pdf;
+                        if(book!=null && file.matches("pdf/[0-9]+/[0-9]+/[0-9]+")){
+                            String[] path=file.split("/");
+                            if(book.ticket==Integer.parseInt(path[1]))
+                                return new WebResourceResponse("image/jpeg",null,
+                                    book.draw(Integer.parseInt(path[2]),Integer.parseInt(path[3])));
+                        }
                         if(file.matches("blank[.](docx|xlsx|pptx)"))
                             return new WebResourceResponse("application/octet-stream",null,getAssets().open(file));
                         if(file.matches("[a-z]+[.](html|js|css)")){
@@ -198,9 +206,15 @@ public class ReaderActivity extends Activity {
         }
     }
     private void open(Uri uri,boolean persist){open(uri,persist,null);}
+    private void closePdf(){
+        PdfBook old=pdf;
+        pdf=null;
+        if(old!=null)new Thread(old::close).start();
+    }
     private void open(Uri uri,boolean persist,JSONObject previous){
         if(uri==null || !"content".equals(uri.getScheme()))return;
         int ticket=++generation;
+        closePdf();
         pending=null;
         localCopy=null;
         current=null;
@@ -212,11 +226,15 @@ public class ReaderActivity extends Activity {
                 if(previous==null)try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null && c.moveToFirst() && c.getString(0)!=null)name=c.getString(0);
                 }catch(Exception ignored){}
-                if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?)")) {
+                if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?|pdf)")){
+                    if("application/pdf".equals(getContentResolver().getType(uri)))name=(name==null?"Документ":name)+".pdf";
+                }
+                if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?|pdf)")) {
                     runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("unsupported()",null);});
                     return;
                 }
                 final String title=name;
+                boolean isPdf=title.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
                 JSONObject item=new JSONObject().put("name",name).put("uri",uri.toString());
                 if(persist || previous==null)try{
                     getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -226,7 +244,7 @@ public class ReaderActivity extends Activity {
                     if(permission.isReadPermission() && uri.equals(permission.getUri()))durable=true;
                 File copy=null;
                 boolean fallback=false;
-                if(!durable){
+                if(!durable || isPdf){
                     // Incoming attachments often carry a one-time grant. Keep only a
                     // bounded private cache, and always prefer the live document.
                     File temp=null;
@@ -260,18 +278,40 @@ public class ReaderActivity extends Activity {
                 }
                 final File source=copy;
                 final boolean cached=fallback;
+                PdfBook opened=null;
+                String sizes=null;
+                if(isPdf){
+                    try{
+                        opened=new PdfBook(source,ticket);
+                        sizes=opened.dimensions();
+                    }catch(Exception error){
+                        if(opened!=null)opened.close();
+                        if(!cached)source.delete();
+                        runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("failed()",null);});
+                        return;
+                    }
+                }
+                final PdfBook ready=opened;
+                final String pages=sizes;
                 runOnUiThread(()->{
-                    if(ticket!=generation){if(source!=null && !cached)source.delete();return;}
+                    if(ticket!=generation){
+                        if(ready!=null)ready.close();
+                        if(source!=null && !cached)source.delete();
+                        return;
+                    }
                     pending=item;
                     localCopy=source;
                     current=uri;
-                    web.evaluateJavascript("readFile("+JSONObject.quote(title)+",false,"+ticket+","+cached+")",null);
+                    pdf=ready;
+                    if(ready!=null)web.evaluateJavascript("readPdf("+JSONObject.quote(title)+","+ticket+","+cached+","+pages+")",null);
+                    else web.evaluateJavascript("readFile("+JSONObject.quote(title)+",false,"+ticket+","+cached+")",null);
                 });
             }catch(Exception e){runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("unavailable()",null);});}
         }).start();
     }
     private void goHome(){
         generation++;
+        closePdf();
         viewing=false;
         current=null;
         localCopy=null;
@@ -279,7 +319,7 @@ public class ReaderActivity extends Activity {
         setIntent(new Intent());
         web.loadUrl(ROOT+"index.html");
     }
-    @Override protected void onDestroy(){discardDraft();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;closePdf();discardDraft();super.onDestroy();}
     @Override public void onBackPressed(){
         if(viewing)web.evaluateJavascript("leaveDocument()",null);
         else super.onBackPressed();
