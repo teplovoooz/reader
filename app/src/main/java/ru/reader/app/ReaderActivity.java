@@ -17,6 +17,8 @@ public class ReaderActivity extends Activity {
     private SharedPreferences prefs;
     private volatile Uri current;
     private volatile File localCopy;
+    private volatile boolean originalEditable;
+    private String draftName;
     private volatile PdfBook pdf;
     private JSONObject pending;
     private boolean viewing;
@@ -108,13 +110,31 @@ public class ReaderActivity extends Activity {
         for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
             boolean keep=false;
             for(int i=0;i<list.length();i++)keep|=grant.getUri().toString().equals(list.optJSONObject(i).optString("uri"));
-            if(!keep)try{getContentResolver().releasePersistableUriPermission(grant.getUri(),1);}catch(SecurityException ignored){}
+            if(!keep)try{getContentResolver().releasePersistableUriPermission(grant.getUri(),accessFlags(grant));}catch(SecurityException ignored){}
         }
+    }
+    private static int accessFlags(UriPermission grant){
+        return (grant.isReadPermission()?Intent.FLAG_GRANT_READ_URI_PERMISSION:0)
+            | (grant.isWritePermission()?Intent.FLAG_GRANT_WRITE_URI_PERMISSION:0);
+    }
+    private boolean writable(Uri uri){
+        return uri!=null && checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void persistAccess(Uri uri,boolean editable){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if(editable && writable(uri))try{
+            getContentResolver().takePersistableUriPermission(uri,read|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            return;
+        }catch(SecurityException ignored){}
+        try{getContentResolver().takePersistableUriPermission(uri,read);}catch(SecurityException ignored){}
     }
     public class Controls {
         @JavascriptInterface public void newFile(){runOnUiThread(()->viewing=true);}
         @JavascriptInterface public void pick(){runOnUiThread(()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                |Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(i,1);
         });}
         @JavascriptInterface public String recent(){return history().toString();}
@@ -130,6 +150,32 @@ public class ReaderActivity extends Activity {
             pending=null;
         });}
         @JavascriptInterface public void home(){runOnUiThread(()->goHome());}
+        @JavascriptInterface public boolean canOverwrite(){return originalEditable && writable(current);}
+        @JavascriptInterface public boolean overwrite(String expected){
+            Uri uri=current;
+            if(!canOverwrite() || writer==null){discardDraft();return false;}
+            final byte[] fingerprint;
+            try{
+                fingerprint=android.util.Base64.decode(expected,android.util.Base64.DEFAULT);
+                writer.close();
+                writer=null;
+            }catch(Exception e){discardDraft();return false;}
+            File file=draft,cache=localCopy;
+            draft=null;
+            new Thread(()->{
+                int result=DocumentWriter.replace(getContentResolver(),uri,file,fingerprint);
+                if(result==DocumentWriter.SAVED && cache!=null){
+                    // A temporary attachment may later reopen from its private copy.
+                    if(!file.renameTo(cache))cache.delete();
+                }
+                file.delete();
+                runOnUiThread(()->{
+                    if(!isDestroyed() && uri.equals(current))
+                        web.evaluateJavascript("copyDone("+result+")",null);
+                });
+            }).start();
+            return true;
+        }
         @JavascriptInterface public boolean beginCopy(){
             try{
                 discardDraft();
@@ -156,6 +202,7 @@ public class ReaderActivity extends Activity {
                 case "xlsx":kind="spreadsheetml.sheet";break;
                 default:discardDraft();return false;
             }
+            draftName=name;
             Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/vnd.openxmlformats-officedocument."+kind)
@@ -173,12 +220,21 @@ public class ReaderActivity extends Activity {
         if(draft!=null)draft.delete();
         draft=null;
     }
+    private boolean sameDocument(Uri a,Uri b){
+        if(a.equals(b))return true;
+        if(b==null || !java.util.Objects.equals(a.getAuthority(),b.getAuthority()))return false;
+        try{
+            return android.provider.DocumentsContract.getDocumentId(a)
+                .equals(android.provider.DocumentsContract.getDocumentId(b));
+        }catch(IllegalArgumentException ignored){return false;}
+    }
     private void exportCopy(Uri destination){
         File file=draft;
+        String suggested=draftName;
         draft=null;
         new Thread(()->{
             int result=-1;
-            if(file!=null && destination!=null && !destination.equals(current) && "content".equals(destination.getScheme())){
+            if(file!=null && destination!=null && "content".equals(destination.getScheme()) && !sameDocument(destination,current)){
                 try(InputStream in=new FileInputStream(file);
                     OutputStream out=getContentResolver().openOutputStream(destination,"wt")){
                     byte[] buffer=new byte[65536];
@@ -188,20 +244,32 @@ public class ReaderActivity extends Activity {
                 }catch(Exception e){result=-1;}
             }
             if(file!=null)file.delete();
-            if(result==1 && android.provider.DocumentsContract.isDocumentUri(this,destination)){
+            String name=suggested;
+            if(result==1){
                 try(Cursor c=getContentResolver().query(destination,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                    if(c!=null && c.moveToFirst() && c.getString(0)!=null){
-                        JSONObject item=new JSONObject().put("name",c.getString(0)).put("uri",destination.toString());
-                        runOnUiThread(()->remember(destination,item,true));
-                    }
+                    if(c!=null && c.moveToFirst() && c.getString(0)!=null)name=c.getString(0);
                 }catch(Exception ignored){}
             }
-            String callback="copyDone("+result+")";
-            runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(callback,null);});
+            final String savedName=name;
+            final int status=result;
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                if(status==1){
+                    current=destination;
+                    originalEditable=true;
+                    RecentCache.use(this,null);
+                    localCopy=null;
+                    try{
+                        JSONObject item=new JSONObject().put("name",savedName).put("uri",destination.toString());
+                        remember(destination,item,true);
+                    }catch(JSONException ignored){}
+                }
+                web.evaluateJavascript("copyDone("+status+","+JSONObject.quote(savedName)+")",null);
+            });
         }).start();
     }
     private void remember(Uri uri,JSONObject item,boolean persist){
-        if(persist)try{getContentResolver().takePersistableUriPermission(uri,1);}catch(SecurityException ignored){}
+        if(persist)persistAccess(uri,true);
         JSONArray list=new JSONArray().put(item),old=history();
         for(int i=0;i<old.length() && list.length()<12;i++){
             JSONObject entry=old.optJSONObject(i);
@@ -249,9 +317,8 @@ public class ReaderActivity extends Activity {
                 final String title=name;
                 boolean isPdf=title.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
                 JSONObject item=new JSONObject().put("name",name).put("uri",uri.toString());
-                if(persist || previous==null)try{
-                    getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                }catch(SecurityException ignored){}
+                boolean editable=title.matches("(?i).+[.](docx|xlsx|pptx)");
+                if(persist || previous==null)persistAccess(uri,editable);
                 boolean durable=false;
                 for(UriPermission permission:getContentResolver().getPersistedUriPermissions())
                     if(permission.isReadPermission() && uri.equals(permission.getUri()))durable=true;
@@ -315,6 +382,7 @@ public class ReaderActivity extends Activity {
                     pending=item;
                     RecentCache.use(this,source);
                     localCopy=source;
+                    originalEditable=!cached && editable;
                     current=uri;
                     pdf=ready;
                     if(ready!=null)web.evaluateJavascript("readPdf("+JSONObject.quote(title)+","+ticket+","+cached+","+pages+")",null);

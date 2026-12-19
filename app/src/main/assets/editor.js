@@ -14,10 +14,21 @@ function resetEditor(name,ext,data){
     $('tools').hidden=$('fields').hidden=true;
     $('fields').replaceChildren();
     pane.hidden=false;
-    $('save').disabled=true;
+    updateSaveButtons();
+}
+function updateSaveButtons(dirty=editor.dirty){
+    $('save').disabled=editor.busy || !dirty || (!editor.created && !editor.writable);
+    $('saveAs').disabled=editor.busy;
+}
+function saveHint(){
+    if(editor.converted)return 'Старый формат XLS. Сохраните копию в XLSX.';
+    if(!editor.created && !editor.writable)return 'Только чтение. Выберите «Сохранить как…».';
+    return editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Выберите ячейку':'Введите текст';
 }
 function busy(value){
     editor.busy=value;
+    updateSaveButtons();
+    $('value').readOnly=value;
     $('viewer').classList.toggle('busy',value);
     for(const field of $('fields').querySelectorAll('textarea'))field.readOnly=value;
 }
@@ -25,8 +36,8 @@ function changed(){
     if(!$('findBar').hidden)queueFind();
     editor.dirty=true;
     $('tools').hidden=false;
-    $('save').disabled=false;
-    $('hint').textContent=editor.converted?'Копия в XLSX':'Есть изменения';
+    updateSaveButtons();
+    $('hint').textContent=saveHint();
 }
 function leaveDocument(){
     if(!$('readSlide').hidden){$('readSlide').hidden=true;return}
@@ -201,7 +212,7 @@ async function toggleEditor(){
         displayWorkspace(starting);
         $('edit').textContent=starting?'Готово':'Изменить';
         $('tools').hidden=!starting && !editor.dirty;
-        $('hint').textContent=editor.converted?'Копия в XLSX':editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Выберите ячейку':'Введите текст';
+        $('hint').textContent=saveHint();
     }catch(error){
         console.error(error);
         $('tools').hidden=!editor.dirty;
@@ -316,22 +327,63 @@ async function buildCopy(){
     for(const [path,doc] of edited)zip.file(path,new XMLSerializer().serializeToString(doc));
     return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE',compressionOptions:{level:4}});
 }
-function copyDone(result){
-    busy(false);
-    if(result===1){editor.dirty=false;$('save').disabled=true}
-    $('hint').textContent=result===1?'Копия сохранена':result===0?'Сохранение отменено':'Не удалось сохранить. Повторите попытку.';
+async function fingerprint(bytes){
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return btoa(String.fromCharCode(...new Uint8Array(hash)));
 }
-$('save').onclick=async()=>{
+function copyDone(result,name){
+    let message='Не удалось сохранить. Выберите «Сохранить как…».';
+    if(result===1){
+        editor.dirty=false;
+        editor.savedHash=editor.nextHash;
+        if(name){
+            editor.name=name;
+            $('title').textContent=name;
+            $('status').replaceChildren();
+            editor.created=editor.converted=false;
+        }
+        editor.writable=Reader.canOverwrite();
+        message=name?'Сохранено в «'+name+'»':'Изменения сохранены';
+    }else if(result===0)message='Сохранение отменено';
+    else if(result===-2){
+        editor.writable=false;
+        message='Файл изменился после открытия. Сохраните правки через «Сохранить как…».';
+    }else if(result===-3){
+        editor.writable=false;
+        message='Ошибка записи. Проверьте оригинал и сохраните правки в новый файл. Резервная копия осталась в кэше.';
+    }else if(result===-4)message='Файл больше 40 МБ. Уменьшите его размер.';
+    editor.nextHash=null;
+    busy(false);
+    $('hint').textContent=message;
+}
+async function saveDocument(asCopy){
     if(editor.busy)return;
     commitCell();
+    const overwrite=!asCopy && !editor.created;
+    if(overwrite && (!editor.writable || editor.converted || !Reader.canOverwrite())){
+        editor.writable=false;
+        updateSaveButtons();
+        $('hint').textContent=saveHint();
+        return;
+    }
     busy(true);
-    $('hint').textContent='Готовим копию…';
+    $('hint').textContent=overwrite?'Сохраняем изменения…':'Готовим файл…';
     try{
         const bytes=new Uint8Array(await buildCopy());
+        if(bytes.length>40*1024*1024)return copyDone(-4);
+        const expected=overwrite?(editor.savedHash||await fingerprint(editor.data)):null;
+        editor.nextHash=await fingerprint(bytes);
         if(!Reader.beginCopy())throw Error('No storage');
         for(let i=0;i<bytes.length;i+=24576){
             if(!Reader.appendCopy(btoa(String.fromCharCode(...bytes.subarray(i,i+24576)))))throw Error('Write failed');
         }
-        if(!Reader.chooseCopy(editor.created?editor.name:editor.name.replace(/\.[^.]+$/,' — копия.'+editor.ext)))throw Error('No picker');
+        if(overwrite){
+            if(!Reader.overwrite(expected))copyDone(-1);
+        }else{
+            const name=editor.created?editor.name:editor.name.replace(/\.[^.]+$/,' — копия.'+editor.ext);
+            if(!Reader.chooseCopy(name))copyDone(-1);
+        }
     }catch(error){console.error(error);copyDone(-1)}
-};
+}
+$('save').onclick=()=>saveDocument(false);
+$('saveAs').onclick=()=>saveDocument(true);

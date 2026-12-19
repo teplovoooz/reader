@@ -27,7 +27,10 @@
 <div id="recent"></div>
 </main>
 <div id="viewer" hidden><nav><button id="back" aria-label="Назад">←</button><strong id="title"></strong><button id="pageCount" hidden></button><button id="play" aria-label="Показ слайдов" hidden><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="15" rx="2"/><path d="M12 18v4M8 22h8M10 7l5 3.5-5 3.5z"/></svg></button><button id="edit" hidden>Изменить</button></nav>
-<div id="tools" hidden><div id="history"><button id="undo" aria-label="Отменить ввод" disabled>↶</button><button id="redo" aria-label="Повторить ввод" disabled>↷</button></div><span id="hint" role="status"></span><button id="save" disabled>Сохранить как…</button></div>
+<div id="tools" hidden>
+<div id="history"><button id="undo" aria-label="Отменить ввод" disabled>↶</button><button id="redo" aria-label="Повторить ввод" disabled>↷</button></div>
+<button id="save" disabled>Сохранить</button><button id="saveAs">Сохранить как…</button>
+<span id="hint" role="status"></span></div>
 <div id="findBar" hidden>
 <input id="findQuery" type="search" enterkeyhint="search" placeholder="Найти в файле" aria-label="Найти в файле" maxlength="160" autocomplete="off">
 <span id="findCount" role="status"></span>

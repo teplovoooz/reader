@@ -211,6 +211,7 @@ async function readFile(name,create=false,ticket=0,cached=false){
         }
         resetEditor(name,ext,data);
         editor.created=create;
+        editor.writable=!create && !cached && Reader.canOverwrite();
         $('viewer').dataset.type=ext.slice(0,3);
         await renderFile(data,ext);
         $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);

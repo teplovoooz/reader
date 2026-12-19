@@ -111,7 +111,7 @@ $('address').onclick=()=>{
     td.scrollIntoView({block:'center',inline:'center'});
 };
 $('value').onblur=commitCell;
-$('value').oninput=()=>{$('save').disabled=false};
+$('value').oninput=()=>updateSaveButtons(true);
 $('value').onkeydown=e=>{
     if(e.key==='Enter'){e.preventDefault();$('value').blur()}
     if(e.key==='Escape' && activeCell){$('value').value=activeCell.current();$('value').blur()}

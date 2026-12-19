@@ -49,12 +49,15 @@ body{background:#f5f6f8;color:#202633}
 #viewer #edit{background:white;color:var(--brand);border-radius:8px;min-height:36px;padding:0 10px}
 #viewer #title{font-weight:500;font-size:16px}
 #viewer #pageCount{font-size:14px}
-#viewer #tools{background:var(--light);padding:3px 10px;color:#313a45;min-height:44px}
-#viewer #save{background:var(--brand);min-height:36px;border-radius:8px}
+#viewer #tools{background:var(--light);padding:4px 8px;color:#313a45;min-height:44px;flex-wrap:wrap;gap:2px 6px}
+#viewer #save,#viewer #saveAs{font-weight:600;min-height:36px;border-radius:8px;white-space:nowrap;flex:1;padding:0 6px}
+#viewer #save{background:var(--brand)}
+#viewer #saveAs{color:var(--brand);background:white}
+#viewer #saveAs:disabled{opacity:.5}
 #history{display:flex;flex:none}
 #history button{font-size:23px;min-width:37px;min-height:40px;color:var(--brand)}
 #history button:disabled{opacity:.35}
-#hint{flex:1;font-size:12px}
+#hint{flex:1 0 100%;font-size:12px;text-align:center}
 #viewer .editActions,#viewer .formatActions{padding:1px 6px}
 #viewer .editActions button,#viewer .formatActions button,#viewer .slideActions button{color:var(--brand)}
 #viewer .editActions button:last-child,#viewer .slideActions,#viewer #editBar button[aria-expanded=true]{background:var(--light)}
