@@ -1,0 +1,74 @@
+body{background:#f5f6f8;color:#202633}
+#home{padding:22px 18px 36px}
+header{margin-bottom:20px;font-size:26px}
+header svg{width:36px;height:36px}
+.fileSearch{background:white;border:1px solid #e3e5e9;padding:0 14px;display:flex;align-items:center;gap:12px;border-radius:12px;color:#77808e}
+.fileSearch input{width:100%;height:44px;background:transparent;border:0;outline:0;font:inherit}
+.fileSearch:focus-within{border-color:#2255b0}
+#home h2{font-size:19px;margin:24px 0 14px}
+#create{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#create button{background:white;border-radius:13px;border:1px solid #e2e6ee;flex-direction:column;padding:17px 1px 14px;font-size:clamp(11px,3.35vw,15px);font-weight:500;gap:10px;color:#242b36}
+#create button:active{background:#edf1f8}
+#create svg{width:52px;fill:#2864bc}
+#create path{stroke:white;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#create [data-type=xlsx] svg{fill:#12805a}
+#create [data-type=pptx] svg{fill:#cc5029}
+#pick{height:48px;margin:14px 0 0;background:#204f9c;border-radius:11px}
+#recent{border-radius:12px}
+#recent button{padding:12px 14px}
+#recent small{font-size:22px;color:#7a8497}
+#home .row{margin-top:16px}
+#home .row h2{margin:0}
+#viewer{--brand:#2157a5;--light:#eaf1fb;background:#eceef1}
+#viewer[data-type=xls]{--brand:#116b4e;--light:#e4f3ec}
+#viewer[data-type=ppt]{--brand:#b64221;--light:#ffede7}
+#viewer nav{height:54px;padding:0 9px 0 0;gap:4px;background:var(--brand);color:white;border:0}
+#viewer nav button{color:white;min-width:42px}
+#viewer #edit{background:white;color:var(--brand);border-radius:8px;min-height:36px;padding:0 10px}
+#viewer #title{font-weight:500;font-size:16px}
+#viewer #pageCount{font-size:14px}
+#viewer #tools{background:var(--light);padding:3px 10px;color:#313a45;min-height:44px}
+#viewer #save{background:var(--brand);min-height:36px;border-radius:8px}
+#history{display:flex;flex:none}
+#history button{font-size:23px;min-width:37px;min-height:40px;color:var(--brand)}
+#history button:disabled{opacity:.35}
+#hint{flex:1;font-size:12px}
+#viewer .editActions,#viewer .formatActions{padding:1px 6px}
+#viewer .editActions button,#viewer .formatActions button,#viewer .slideActions button{color:var(--brand)}
+#viewer .editActions button:last-child,#viewer .slideActions,#viewer #editBar button[aria-expanded=true]{background:var(--light)}
+#viewer #editBar button{padding:0 8px;border-radius:6px}
+#viewer #tabs{order:6;border-top:1px solid #dfe4ea;min-width:0}
+#viewer #tabs:empty{display:none}
+#viewer #tabs button{flex:none}
+#viewer #tabs .active{color:var(--brand);font-weight:bold;background:var(--light);border-bottom-color:var(--brand)}
+#viewer .grid td.selected{outline:2px solid var(--brand);background:#edfff6}
+#viewer .grid .funnel{color:var(--brand)}
+#formula{display:flex;gap:6px;align-items:center;background:white;border-bottom:1px solid #dce1e6;flex:none}
+#formula button{color:var(--brand);font-weight:600;min-width:46px}
+#formula #address{font-size:14px;padding:0 10px;border-right:1px solid #e5e8eb}
+#formula #enterCell{font-size:22px}
+#formula i{font:italic 20px Georgia,serif;color:#626e77}
+#formula input{height:38px;flex:1;min-width:0;border:none;font:16px Roboto,Arial,sans-serif;outline:0}
+#formula:focus-within{box-shadow:inset 0 -2px var(--brand)}
+#viewer[data-type=doc] #fields{padding:24px clamp(18px,7vw,72px) 36vh;background:#fff;margin:9px;box-shadow:0 1px 5px #1c27311a}
+#viewer[data-type=doc] #fields label{margin:0 auto 6px}
+#viewer[data-type=doc] #fields textarea{font:17px/1.5 Georgia,serif;padding:3px 0;border:none;border-radius:0;overflow:hidden;resize:none;margin:0;color:#181d25;background:white;outline:none}
+#viewer[data-type=doc] #fields textarea:focus{box-shadow:0 1px #98b8e4}
+#viewer[data-type=ppt] #fields .block{padding:0 12px 8px;margin-bottom:16px;background:white;border-radius:12px}
+#viewer[data-type=ppt] .slideActions{margin:0 -12px 12px;border-radius:12px 12px 0 0;color:var(--brand)}
+#viewer[data-type=ppt] #fields label:first-of-type textarea{font-size:21px;font-weight:bold}
+#viewer #fields textarea:focus{outline-color:var(--brand)}
+#viewer .slideNumber{color:var(--brand)}
+#show{position:fixed;inset:0;z-index:10;background:#111;display:flex;flex-direction:column}
+#stage{position:relative;overflow:hidden;flex:1;background:#080808}
+#show footer{display:flex;align-items:center;gap:8px;color:white;padding:2px 12px}
+#show button{color:white;font-size:30px;min-width:46px}
+#show button:disabled{opacity:.35}
+#show #exitShow{margin-right:auto;font-size:15px}
+@media(max-height:500px){
+ #viewer nav{height:44px}
+ #viewer #tools{min-height:36px;font-size:12px}
+ #viewer #editBar{max-height:24vh}
+ #viewer #tabs button,#viewer #editBar button,#formula button{min-height:35px}
+ #viewer:focus-within #formula:focus-within ~ #tabs{display:none}
+}

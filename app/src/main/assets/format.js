@@ -9,7 +9,7 @@ function selectField(el,key,path){
     editor.selected?.el.classList.remove('selected');
     editor.selected={el,key,path};
     el.classList.add('selected');
-    $('target').hidden=false;
+    $('target').hidden=true;
     $('target').textContent=typeof key==='string'?key.split(':')[1]:'Текст';
 }
 function setStyle(prop,value){
@@ -21,6 +21,7 @@ function setStyle(prop,value){
     style[prop]=value;
     editor.format.set(key,record);
     applyStyle(el,style);
+    if(el.tagName==='TEXTAREA')growText(el);
     changed();
 }
 function applyStyle(el,style){
@@ -44,9 +45,13 @@ function showBar(active){
     const target=add(actions,'b');
     target.id='target';
     target.hidden=true;
-    if(editor.ext==='docx')action(actions,'+ Абзац',newParagraph);
+    if(editor.ext==='docx'){
+        action(actions,'+ Абзац',newParagraph);
+        action(actions,'Заменить',replaceWords);
+    }
     if(excel)action(actions,'+ Ячейка',extendSheet);
     if(excel)action(actions,'+ Лист',addSheet);
+    if(editor.ext==='pptx')action(actions,'+ Слайд',()=>duplicateSlide(editor.order.at(-1),true));
     const toggle=action(actions,'Формат ▾',()=>{
         bar.hidden=!bar.hidden;
         toggle.textContent=bar.hidden?'Формат ▾':'Формат ▴';
@@ -68,8 +73,10 @@ function showBar(active){
     for(const [name,value] of [['Слева','left'],['По центру','center'],['Справа','right']])action(bar,name,()=>setStyle('align',value));
 }
 function newParagraph(){
-    const label=add($('fields'),'label','Новый абзац');
+    const label=add($('fields'),'label');
     const input=add(label,'textarea');
+    input.placeholder='Новый абзац';
+    input.setAttribute('aria-label','Новый абзац');
     input.rows=3;
     editor.newParagraphs.push(input);
     input.onfocus=()=>selectField(input,input,'word/document.xml');
@@ -94,7 +101,7 @@ function slideControls(block,index,path){
     }
     action(bar,'↑',()=>move(-1));
     action(bar,'↓',()=>move(1));
-    action(bar,'+ Слайд',()=>duplicateSlide(item));
+    action(bar,'Копия',()=>duplicateSlide(item));
     action(bar,'Удалить',()=>{
         if(editor.order.length<2)return alert('Оставьте хотя бы один слайд.');
         if(!confirm('Убрать слайд из презентации?'))return;
@@ -103,18 +110,19 @@ function slideControls(block,index,path){
         changed();
     });
 }
-function duplicateSlide(source){
+function duplicateSlide(source,blank=false){
     const block=add($('fields'),'div','','block');
     source.block.after(block);
     slideControls(block,source.index,source.path);
     const copy=editor.order.pop();
     copy.copy=true;
     editor.order.splice(editor.order.indexOf(source)+1,0,copy);
-    block.querySelector('b').textContent='Копия';
+    block.querySelector('b').textContent=blank?'Новый':'Копия';
     for(const original of source.block.querySelectorAll('textarea')){
         const label=add(block,'label','Текст слайда');
         const input=add(label,'textarea');
-        input.value=original.value;
+        input.value=blank?'':original.value;
+        input.placeholder='Введите текст';
         input.onfocus=()=>selectField(input,input,copy.path);
         input.oninput=changed;
     }

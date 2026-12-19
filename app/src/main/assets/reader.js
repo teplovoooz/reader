@@ -166,21 +166,24 @@ function failed(){
     tabs.replaceChildren();
     $('status').textContent='Не удалось открыть файл. Выберите его заново и проверьте, что он не повреждён и не защищён паролем.';
 }
-async function readFile(name){
+async function readFile(name,create=false){
     $('title').textContent=name;
     try{
-        const response=await fetch('document',{cache:'no-store'});
+        const ext=name.split('.').pop().toLowerCase();
+        const response=await fetch(create?'blank.'+ext:'document',{cache:'no-store'});
         if(!response.ok)throw Error('Unavailable');
         const data=await response.arrayBuffer();
         if(!data.byteLength || data.byteLength>40*1024*1024){
             $('status').textContent='Выберите непустой файл размером до 40 МБ.';
             return;
         }
-        const ext=name.split('.').pop().toLowerCase();
         resetEditor(name,ext,data);
+        editor.created=create;
+        $('viewer').dataset.type=ext.slice(0,3);
         await renderFile(data,ext);
         $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);
         $('status').textContent='';
+        if(create){await toggleEditor();changed()}
     }catch(error){console.error(error);failed()}
 }
 async function renderFile(data,ext){
@@ -203,6 +206,7 @@ async function renderFile(data,ext){
 async function workbook(data){
     const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true,cellNF:true});
     editor.book=book;
+    if(editor.created)book.Sheets[book.SheetNames[0]]['!ref']='A1:L100';
     if(editor.ext==='xlsx')await loadFilters(book);
     if(!book.SheetNames.length)throw Error('Empty workbook');
     book.SheetNames.forEach((name,index)=>sheetTab(book,name,index));
@@ -269,6 +273,7 @@ function sheetTab(book,name,index){
             const {s,e}=XLSX.utils.decode_range(sheet['!ref']);
             let row=s.r,col=s.c;
             function draw(){
+                clearCell();
                 content.replaceChildren();
                 pane.scrollTo(0,0);
                 const visible=visibleRows(index,s.r,e.r,sheet);
@@ -323,6 +328,7 @@ function sheetTab(book,name,index){
                 layout(width);
                 if(editor.ext==='xlsx')refreshFormulas(index);
                 for(const tr of body.rows)spillRow(tr);
+                if(editor.active)content.querySelector('td[data-addr]')?.click();
             }
             draw();
         };
@@ -342,6 +348,8 @@ async function slides(data){
         const files=await api.parseZip(data,api.RECOMMENDED_ZIP_LIMITS);
         const deck=api.buildPresentation(files);
         if(!deck.slides.length || !deck.width || !deck.height)throw Error('Missing slide layout');
+        editor.presentation={api,deck};
+        $('play').hidden=false;
         const pages=[];
         function mount(index){
             const page=pages[index];

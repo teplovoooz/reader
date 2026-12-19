@@ -54,6 +54,8 @@ public class ReaderActivity extends Activity {
                     }
                     if(url.startsWith(ROOT)){
                         String file=url.substring(ROOT.length());
+                        if(file.matches("blank[.](docx|xlsx|pptx)"))
+                            return new WebResourceResponse("application/octet-stream",null,getAssets().open(file));
                         if(file.matches("[a-z]+[.](html|js|css)")){
                             String mime=file.endsWith(".js")?"application/javascript":file.endsWith(".css")?"text/css":"text/html";
                             return new WebResourceResponse(mime,"utf-8",getAssets().open(file));
@@ -82,6 +84,7 @@ public class ReaderActivity extends Activity {
         }
     }
     public class Controls {
+        @JavascriptInterface public void newFile(){runOnUiThread(()->viewing=true);}
         @JavascriptInterface public void pick(){runOnUiThread(()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,1);
@@ -151,9 +154,26 @@ public class ReaderActivity extends Activity {
                 }catch(Exception e){result=-1;}
             }
             if(file!=null)file.delete();
+            if(result==1 && android.provider.DocumentsContract.isDocumentUri(this,destination)){
+                try(Cursor c=getContentResolver().query(destination,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(c!=null && c.moveToFirst() && c.getString(0)!=null){
+                        JSONObject item=new JSONObject().put("name",c.getString(0)).put("uri",destination.toString());
+                        runOnUiThread(()->remember(destination,item,true));
+                    }
+                }catch(Exception ignored){}
+            }
             String callback="copyDone("+result+")";
             runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(callback,null);});
         }).start();
+    }
+    private void remember(Uri uri,JSONObject item,boolean persist){
+        if(persist)try{getContentResolver().takePersistableUriPermission(uri,1);}catch(SecurityException ignored){}
+        JSONArray list=new JSONArray().put(item),old=history();
+        for(int i=0;i<old.length() && list.length()<12;i++){
+            JSONObject entry=old.optJSONObject(i);
+            if(!uri.toString().equals(entry.optString("uri")))list.put(entry);
+        }
+        save(list);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -182,13 +202,7 @@ public class ReaderActivity extends Activity {
                 JSONObject item=new JSONObject().put("name",name).put("uri",uri.toString());
                 runOnUiThread(()->{
                     if(ticket!=generation)return;
-                    if(persist)try{getContentResolver().takePersistableUriPermission(uri,1);}catch(SecurityException ignored){}
-                    JSONArray list=new JSONArray().put(item),old=history();
-                    for(int i=0;i<old.length() && list.length()<12;i++){
-                        JSONObject entry=old.optJSONObject(i);
-                        if(!uri.toString().equals(entry.optString("uri")))list.put(entry);
-                    }
-                    save(list);
+                    remember(uri,item,persist);
                     current=uri;
                     web.evaluateJavascript("readFile("+JSONObject.quote(title)+")",null);
                 });

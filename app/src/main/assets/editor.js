@@ -1,7 +1,12 @@
 'use strict';
 let editor;
 function resetEditor(name,ext,data){
+    clearCell();
+    $('play').hidden=$('formula').hidden=true;
     editor={format:new Map(),newParagraphs:[],name,ext,data,changes:new Map(),parts:new Map(),filters:new Map(),dirty:false,active:false,busy:false};
+    editor.past=[];
+    editor.future=[];
+    updateHistory();
     $('editBar').hidden=true;
     $('edit').hidden=true;
     $('edit').textContent='Изменить';
@@ -22,6 +27,7 @@ function changed(){
     $('hint').textContent=editor.converted?'Копия в XLSX':'Есть изменения';
 }
 function leaveDocument(){
+    if(!$('show').hidden)return endShow();
     if(!editor)return Reader.home();
     if(editor.busy)return;
     if(!$('filterBox').hidden){closeFilter();return}
@@ -84,6 +90,12 @@ async function textFields(){
             const label=add(block,'label',(word?'Абзац ':'Слайд '+(index+1)+' · текст ')+(++count));
             const input=add(label,'textarea');
             input.value=original;
+            if(word && editor.created && !original.trim())input.value='';
+            if(word){
+                label.firstChild.remove();
+                input.placeholder='Начните вводить текст';
+                input.setAttribute('aria-label','Абзац '+count);
+            }
             input.onfocus=()=>selectField(input,p,path);
             input.rows=Math.max(2,Math.min(10,Math.ceil(original.length/34)+1));
             input.oninput=()=>{
@@ -109,24 +121,32 @@ function bindCell(td,index,addr,cell){
     cellType(patch);
     if(patch){td.textContent=patch.value;td.classList.add('changed')}
     if(editor.format.has(key))applyStyle(td,editor.format.get(key).style);
-    td.onclick=()=>{
-        if(!editor.active || editor.busy)return;
+    const initial=cell?.f?'='+cell.f:String(cell?.t==='n'?cell.v:cell?.w ?? cell?.v ?? '');
+    const current=()=>editor.changes.get(key)?.value ?? initial;
+    td.setValue=value=>{
+        if(value===null || value===current())return;
         if(cell?.F)return alert('Формулу массива нельзя изменить по одной ячейке.');
-        const old=editor.changes.get(key);
-        const initial=cell?.f?'='+cell.f:String(cell?.w ?? cell?.v ?? '');
-        selectField(td,key,editor.sheets[index]);
-        let value=prompt('Ячейка '+addr+' · значение или =формула',old?old.value:initial);
-        if(value===null || value===(old?old.value:initial))return;
         if(value.startsWith('='))value=normalizeFormula(value);
         if(value.length>32767)return alert('В ячейке может быть до 32 767 символов.');
+        rememberEdit({key,index,addr,before:current(),after:value});
         if(value===initial)editor.changes.delete(key);
         else editor.changes.set(key,{index,addr,value,formula:value.startsWith('=') && value.length>1,numeric: /^-?(0|[1-9]\d*)([.,]\d+)?$/.test(value)});
-        td.textContent=value;
+        const funnel=td.querySelector('.funnel');
+        if(funnel)funnel.firstChild.textContent=value;
+        else td.textContent=value;
         td.classList.toggle('changed',value!==initial);
         refreshFormulas(index);
         cellType(editor.changes.get(key));
         if(td.parentElement)spillRow(td.parentElement);
         changed();
+    };
+    td.onclick=()=>{
+        if(!editor.active || editor.busy)return;
+        if(!td.isConnected){
+            td.setValue(prompt('Ячейка '+addr+' · значение или =формула',current()));
+            return;
+        }
+        openCell(td,key,addr,index,current);
     };
 }
 async function prepareLegacyWorkbook(){
@@ -144,6 +164,7 @@ async function prepareLegacyWorkbook(){
 }
 async function toggleEditor(){
     if(editor.busy)return;
+    commitCell();
     const starting=!editor.active;
     busy(true);
     try{
@@ -160,10 +181,12 @@ async function toggleEditor(){
             if(!starting && fitting)fitWidth();
         }
         editor.active=starting;
+        updateHistory();
         showBar(starting);
+        displayWorkspace(starting);
         $('edit').textContent=starting?'Готово':'Изменить';
         $('tools').hidden=!starting && !editor.dirty;
-        $('hint').textContent=editor.converted?'Нажмите на ячейку · копия в XLSX':editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Нажмите на ячейку':'Исправьте текст';
+        $('hint').textContent=editor.converted?'Копия в XLSX':editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Выберите ячейку':'Введите текст';
     }catch(error){
         console.error(error);
         $('tools').hidden=!editor.dirty;
@@ -285,6 +308,7 @@ function copyDone(result){
 }
 $('save').onclick=async()=>{
     if(editor.busy)return;
+    commitCell();
     busy(true);
     $('hint').textContent='Готовим копию…';
     try{
@@ -293,6 +317,6 @@ $('save').onclick=async()=>{
         for(let i=0;i<bytes.length;i+=24576){
             if(!Reader.appendCopy(btoa(String.fromCharCode(...bytes.subarray(i,i+24576)))))throw Error('Write failed');
         }
-        if(!Reader.chooseCopy(editor.name.replace(/\.[^.]+$/,' — копия.'+editor.ext)))throw Error('No picker');
+        if(!Reader.chooseCopy(editor.created?editor.name:editor.name.replace(/\.[^.]+$/,' — копия.'+editor.ext)))throw Error('No picker');
     }catch(error){console.error(error);copyDone(-1)}
 };
