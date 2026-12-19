@@ -28,11 +28,17 @@ nav{height:58px;background:white;padding-right:15px;border-bottom:1px solid #e3e
 #page{position:absolute;top:0;left:0;transform-origin:0 0;display:flow-root;-webkit-text-size-adjust:none}
 #content section.docx{flex-shrink:0;margin:0 auto 10px!important}
 #content .docx-wrapper{padding:8px;background:transparent}
-#content img{max-width:100%;height:auto}
+#content .paper img,#content .docx img{max-width:100%;height:auto}
+.slidePage{position:relative;overflow:hidden;background:white;color:#000}
+.slideNumber{padding:.75em 1em;color:#526085;font-weight:600}
 .grid{table-layout:fixed;border-collapse:separate;border-spacing:0;background:white;font-size:14px}
 .grid td,.grid th{padding:6px 4px;border:solid #dfe4ec;border-width:0 1px 1px 0;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
 .grid th{position:sticky;left:0;min-width:42px;background:#e8f4ef;color:#226754}
 .grid thead th{top:0;z-index:1;left:auto}
+.grid td.spill{overflow:visible}
+.grid td.spill>span{display:block;position:relative;width:max-content;min-width:100%;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.grid thead th{z-index:3}
+.grid tbody th{z-index:2}
 .paper{max-width:840px;margin:14px auto;background:#fff;padding:22px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
 .paper p{margin:8px 0}.paper h2{margin-top:0}
 .label{font-size:13px;font-weight:bold;color:#ac492b;margin-bottom:14px}
@@ -47,7 +53,8 @@ nav{height:58px;background:white;padding-right:15px;border-bottom:1px solid #e3e
 #fields textarea.changed,.grid td.changed{background:#fff3cb}
 #viewer.busy{pointer-events:none}
 #viewer.busy #fields{opacity:.6}
-#edit{font-size:14px}
+#title{min-width:0}
+#edit{font-size:14px;flex:none;white-space:nowrap;background:#2347c7;color:white;padding:0 12px;border-radius:12px;font-weight:bold}
 nav{flex-shrink:0}
 #editBar,.slideActions{display:flex;align-items:center;overflow-x:auto;background:white;flex-shrink:0;padding:0 6px;gap:4px}
 #editBar button,.slideActions button{white-space:nowrap;min-width:40px;font-size:15px}

@@ -19,7 +19,7 @@ function changed(){
     editor.dirty=true;
     $('tools').hidden=false;
     $('save').disabled=false;
-    $('hint').textContent='Есть изменения';
+    $('hint').textContent=editor.converted?'Копия в XLSX':'Есть изменения';
 }
 function leaveDocument(){
     if(!editor)return Reader.home();
@@ -102,6 +102,11 @@ function bindCell(td,index,addr,cell){
     td.dataset.addr=addr;
     const key=index+':'+addr;
     const patch=editor.changes.get(key);
+    function cellType(edit){
+        td.dataset.formula=(edit?edit.formula:cell?.f)?'1':'';
+        td.dataset.text=(edit?!edit.formula && !edit.numeric:cell?.t==='s' || cell?.t==='str')?'1':'';
+    }
+    cellType(patch);
     if(patch){td.textContent=patch.value;td.classList.add('changed')}
     if(editor.format.has(key))applyStyle(td,editor.format.get(key).style);
     td.onclick=()=>{
@@ -119,14 +124,30 @@ function bindCell(td,index,addr,cell){
         td.textContent=value;
         td.classList.toggle('changed',value!==initial);
         refreshFormulas(index);
+        cellType(editor.changes.get(key));
+        if(td.parentElement)spillRow(td.parentElement);
         changed();
     };
+}
+async function prepareLegacyWorkbook(){
+    const original=editor;
+    $('tools').hidden=false;
+    $('hint').textContent='Подготовка XLSX…';
+    try{
+        const data=XLSX.write(original.book,{bookType:'xlsx',type:'array',compression:true,cellStyles:true});
+        editor={...original,ext:'xlsx',data,converted:true,parts:new Map(),filters:new Map()};
+        await loadFilters(original.book);
+    }catch(error){
+        editor=original;
+        throw error;
+    }
 }
 async function toggleEditor(){
     if(editor.busy)return;
     const starting=!editor.active;
     busy(true);
     try{
+        if(starting && editor.ext==='xls')await prepareLegacyWorkbook();
         if(editor.ext!=='xlsx'){
             if(starting && !$('fields').childElementCount)await textFields();
             if(!starting)pane.hidden=false;
@@ -141,8 +162,12 @@ async function toggleEditor(){
         showBar(starting);
         $('edit').textContent=starting?'Готово':'Изменить';
         $('tools').hidden=!starting && !editor.dirty;
-        $('hint').textContent=editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Нажмите на ячейку':'Исправьте текст';
-    }catch(error){console.error(error);alert('Не удалось переключить режим редактирования.')}
+        $('hint').textContent=editor.converted?'Нажмите на ячейку · копия в XLSX':editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Нажмите на ячейку':'Исправьте текст';
+    }catch(error){
+        console.error(error);
+        $('tools').hidden=!editor.dirty;
+        alert(editor.ext==='xls'?'Не удалось преобразовать XLS в XLSX. Исходный файл сохранён без изменений.':'Не удалось переключить режим редактирования.');
+    }
     finally{busy(false)}
 }
 $('edit').onclick=toggleEditor;

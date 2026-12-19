@@ -7,6 +7,9 @@ async function loadFilters(book){
     for(const [index,sheetPath] of editor.sheets.entries()){
         if(!sheetPath || !(await archive()).file(sheetPath))continue;
         const sheet=await part(sheetPath);
+        const format=nodes(sheet,'sheetFormatPr')[0];
+        const defaultWidth=Number(format?.getAttribute('defaultColWidth'));
+        if(defaultWidth>0)book.Sheets[book.SheetNames[index]]['!defaultWidth']=defaultWidth;
         const paths=[sheetPath];
         if(nodes(sheet,'tablePart').length){
             const rel=await related(sheetPath);

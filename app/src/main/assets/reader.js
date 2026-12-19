@@ -119,11 +119,12 @@ async function readFile(name){
         const ext=name.split('.').pop().toLowerCase();
         resetEditor(name,ext,data);
         await renderFile(data,ext);
-        $('edit').hidden=!['docx','pptx','xlsx'].includes(ext);
+        $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);
         $('status').textContent='';
     }catch(error){console.error(error);failed()}
 }
 async function renderFile(data,ext){
+        disposeSlides();
         content.replaceChildren();
         tabs.replaceChildren();
         if(ext==='docx'){
@@ -134,14 +135,67 @@ async function renderFile(data,ext){
         }else if(ext==='pptx')await slides(data);
         else if(ext.startsWith('xls'))await workbook(data);
         else legacy(data,ext);
-        if(ext!=='docx' && !ext.startsWith('xls'))layout(pane.clientWidth);
+        if(ext!=='docx' && ext!=='pptx' && !ext.startsWith('xls'))layout(pane.clientWidth);
 }
 async function workbook(data){
-    const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true});
+    const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true,cellNF:true});
+    editor.book=book;
     if(editor.ext==='xlsx')await loadFilters(book);
     if(!book.SheetNames.length)throw Error('Empty workbook');
     book.SheetNames.forEach((name,index)=>sheetTab(book,name,index));
     tabs.firstChild.click();
+}
+function columnWidth(sheet,c){
+    const info=sheet['!cols']?.[c];
+    // XLSX widths are expressed in units of the normal font's widest digit.
+    // Avoid SheetJS's guessed pixel ratio, which can vary across workbooks.
+    const width=info?.width || sheet['!defaultWidth'];
+    if(width>0)return Math.max(1,Math.round(width*7));
+    return info?.wpx || 80;
+}
+function mergedCells(sheet,rows,start,end){
+    const cells=new Map();
+    for(const range of sheet['!merges']||[]){
+        if(range.e.c<start || range.s.c>end || range.e.r<rows[0] || range.s.r>rows[rows.length-1])continue;
+        const members=rows.filter(r=>r>=range.s.r && r<=range.e.r);
+        const first=Math.max(start,range.s.c),last=Math.min(end,range.e.c);
+        for(const r of members)for(let c=first;c<=last;c++){
+            cells.set(r+':'+c,r===members[0] && c===first
+                ? {anchor:range.s,rows:members.length,cols:last-first+1} : null);
+        }
+    }
+    return cells;
+}
+// Excel allows text to extend over adjacent blank cells without changing
+// their addresses, column widths or tap targets.
+function spillRow(tr){
+    let spare=0,next=-1;
+    for(let i=tr.cells.length-1;i>0;i--){
+        const td=tr.cells[i],c=Number(td.dataset.col);
+        if(c+1!==next)spare=0; // gap occupied by a vertical merge
+        next=c;
+        if(td.classList.contains('spill')){
+            td.textContent=td.textContent;
+            td.classList.remove('spill');
+        }
+        if(td.colSpan>1 || td.rowSpan>1 || td.querySelector('button')){
+            spare=0;
+            continue;
+        }
+        const width=Number(td.dataset.width);
+        if(!td.textContent && !td.dataset.formula){
+            spare+=width;
+            continue;
+        }
+        if(spare && td.dataset.text && td.style.textAlign!=='right'){
+            const span=document.createElement('span');
+            span.textContent=td.textContent;
+            span.style.maxWidth=Math.max(1,width+spare-9)+'px';
+            td.replaceChildren(span);
+            td.classList.add('spill');
+        }
+        spare=0;
+    }
 }
 function sheetTab(book,name,index){
         const btn=add(tabs,'button',name);
@@ -171,8 +225,7 @@ function sheetTab(book,name,index){
                 let width=48;
                 add(cols,'col').style.width='48px';
                 for(let c=col;c<=endC;c++){
-                    const info=(sheet['!cols']||[])[c];
-                    const px=info && info.wpx>0 ? info.wpx : 80;
+                    const px=columnWidth(sheet,c);
                     add(cols,'col').style.width=px+'px';
                     width+=px;
                 }
@@ -181,27 +234,100 @@ function sheetTab(book,name,index){
                 add(head,'th');
                 for(let c=col;c<=endC;c++)add(head,'th',XLSX.utils.encode_col(c));
                 const body=add(table,'tbody');
-                for(const r of visible.slice(row-s.r,row-s.r+200)){
+                const rows=visible.slice(row-s.r,row-s.r+200);
+                const merges=mergedCells(sheet,rows,col,endC);
+                for(const r of rows){
                     const tr=add(body,'tr');
                     add(tr,'th',r+1);
                     for(let c=col;c<=endC;c++){
-                        const cell=sheet[XLSX.utils.encode_cell({r,c})];
+                        const merge=merges.get(r+':'+c);
+                        if(merge===null)continue;
+                        const addr=XLSX.utils.encode_cell(merge?.anchor||{r,c});
+                        const cell=sheet[addr];
                         const td=add(tr,'td',cell ? cell.w ?? cell.v ?? (cell.f?'='+cell.f:'') : '');
+                        td.dataset.col=c;
+                        td.dataset.width=columnWidth(sheet,c);
+                        if(cell?.f)td.dataset.formula='1';
+                        if(cell?.t==='s' || cell?.t==='str')td.dataset.text='1';
+                        if(merge){td.colSpan=merge.cols;td.rowSpan=merge.rows}
                         if(cell && cell.t==='n')td.style.textAlign='right';
-                        if(editor.ext==='xlsx'){
-                            bindCell(td,index,XLSX.utils.encode_cell({r,c}),cell);
+                        if(editor.ext==='xlsx' || editor.ext==='xls'){
+                            bindCell(td,index,addr,cell);
                             bindFilter(td,index,r,c,sheet,()=>{row=s.r;draw()});
                         }
                     }
                 }
                 layout(width);
                 if(editor.ext==='xlsx')refreshFormulas(index);
+                for(const tr of body.rows)spillRow(tr);
             }
             draw();
         };
 }
 const nodes=(root,tag)=>Array.from(root.getElementsByTagNameNS('*',tag));
+let disposeSlides=()=>{};
 async function slides(data){
+    const mounted=new Map();
+    let observer;
+    disposeSlides=()=>{
+        observer?.disconnect();
+        for(const handle of mounted.values())handle.dispose();
+        mounted.clear();
+    };
+    try{
+        const api=await import('./presentation.js');
+        const files=await api.parseZip(data,api.RECOMMENDED_ZIP_LIMITS);
+        const deck=api.buildPresentation(files);
+        if(!deck.slides.length || !deck.width || !deck.height)throw Error('Missing slide layout');
+        const pages=[];
+        function mount(index){
+            const page=pages[index];
+            if(mounted.has(page))return;
+            const handle=api.renderSlide(deck,deck.slides[index],{
+                externalMedia:'block',
+                onNavigate:target=>pages[target.slideIndex]?.scrollIntoView({block:'center'})
+            });
+            page.replaceChildren(handle.element);
+            mounted.set(page,handle);
+        }
+        for(let i=0;i<deck.slides.length;i++){
+            const label=add(content,'div','Слайд '+(i+1)+' из '+deck.slides.length,'slideNumber');
+            label.style.fontSize=Math.round(deck.width/30)+'px';
+            const page=add(content,'div','','slidePage');
+            page.style.width=deck.width+'px';
+            page.style.height=deck.height+'px';
+            page.dataset.index=i;
+            pages.push(page);
+        }
+        fitting=true;
+        layout(deck.width);
+        pane.scrollTo(0,0);
+        if(deck.slides.length>12 && window.IntersectionObserver){
+            observer=new IntersectionObserver(entries=>{
+                for(const {target,isIntersecting} of entries){
+                    if(isIntersecting){
+                        try{mount(+target.dataset.index)}
+                        catch(e){target.textContent='Не удалось показать слайд'}
+                    }else if(mounted.has(target)){
+                        mounted.get(target).dispose();
+                        mounted.delete(target);
+                        target.replaceChildren();
+                    }
+                }
+            },{root:pane,rootMargin:'120% 0px'});
+            pages.forEach(page=>observer.observe(page));
+            mount(0);
+        }else pages.forEach((_,i)=>mount(i));
+    }catch(error){
+        console.error(error);
+        disposeSlides();
+        content.replaceChildren();
+        add(content,'div','Упрощённый просмотр · макет слайдов недоступен','empty');
+        await slideText(data);
+        layout(pane.clientWidth);
+    }
+}
+async function slideText(data){
     const zip=await JSZip.loadAsync(data);
     async function xml(path){
         return new DOMParser().parseFromString(await zip.file(path).async('string'),'application/xml');
