@@ -16,6 +16,8 @@ public class ReaderActivity extends Activity {
     private WebView web;
     private SharedPreferences prefs;
     private volatile Uri current;
+    private volatile File localCopy;
+    private JSONObject pending;
     private boolean viewing;
     private int generation;
     private File draft;
@@ -48,8 +50,9 @@ public class ReaderActivity extends Activity {
                 String url=r.getUrl().toString();
                 try {
                     Uri uri=current;
-                    if(url.equals(ROOT+"document") && uri!=null) {
-                        InputStream in=getContentResolver().openInputStream(uri);
+                    File copy=localCopy;
+                    if(url.equals(ROOT+"document") && (uri!=null || copy!=null)) {
+                        InputStream in=copy!=null?new FileInputStream(copy):getContentResolver().openInputStream(uri);
                         if(in!=null)return new WebResourceResponse("application/octet-stream",null,in);
                     }
                     if(url.startsWith(ROOT)){
@@ -77,6 +80,12 @@ public class ReaderActivity extends Activity {
     }
     private void save(JSONArray list){
         prefs.edit().putString("files",list.toString()).apply();
+        File[] copies=getCacheDir().listFiles((dir,name)->name.startsWith("recent-") && name.endsWith(".bin"));
+        if(copies!=null)for(File file:copies){
+            boolean used=false;
+            for(int i=0;i<list.length();i++)used|=file.getName().equals(list.optJSONObject(i).optString("copy"));
+            if(!used && !file.equals(localCopy))file.delete();
+        }
         for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
             boolean keep=false;
             for(int i=0;i<list.length();i++)keep|=grant.getUri().toString().equals(list.optJSONObject(i).optString("uri"));
@@ -93,7 +102,12 @@ public class ReaderActivity extends Activity {
         @JavascriptInterface public void clear(){runOnUiThread(()->save(new JSONArray()));}
         @JavascriptInterface public void reopen(int index){runOnUiThread(()->{
             JSONObject item=history().optJSONObject(index);
-            if(item!=null)open(Uri.parse(item.optString("uri")),false);
+            if(item!=null)open(Uri.parse(item.optString("uri")),false,item);
+        });}
+        @JavascriptInterface public void opened(int ticket){runOnUiThread(()->{
+            if(ticket!=generation || pending==null || current==null)return;
+            remember(current,pending,false);
+            pending=null;
         });}
         @JavascriptInterface public void home(){runOnUiThread(()->goHome());}
         @JavascriptInterface public boolean beginCopy(){
@@ -183,36 +197,85 @@ public class ReaderActivity extends Activity {
             else{discardDraft();web.evaluateJavascript("copyDone(0)",null);}
         }
     }
-    private void open(Uri uri,boolean persist){
+    private void open(Uri uri,boolean persist){open(uri,persist,null);}
+    private void open(Uri uri,boolean persist,JSONObject previous){
         if(uri==null || !"content".equals(uri.getScheme()))return;
         int ticket=++generation;
+        pending=null;
+        localCopy=null;
+        current=null;
         viewing=true;
         web.evaluateJavascript("loading()",null);
         new Thread(()->{
             try{
-                String name=uri.getLastPathSegment();
-                try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                String name=previous==null?uri.getLastPathSegment():previous.optString("name");
+                if(previous==null)try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null && c.moveToFirst() && c.getString(0)!=null)name=c.getString(0);
-                }
+                }catch(Exception ignored){}
                 if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?)")) {
                     runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("unsupported()",null);});
                     return;
                 }
                 final String title=name;
                 JSONObject item=new JSONObject().put("name",name).put("uri",uri.toString());
+                if(persist || previous==null)try{
+                    getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }catch(SecurityException ignored){}
+                boolean durable=false;
+                for(UriPermission permission:getContentResolver().getPersistedUriPermissions())
+                    if(permission.isReadPermission() && uri.equals(permission.getUri()))durable=true;
+                File copy=null;
+                boolean fallback=false;
+                if(!durable){
+                    // Incoming attachments often carry a one-time grant. Keep only a
+                    // bounded private cache, and always prefer the live document.
+                    File temp=null;
+                    try(InputStream in=getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new FileNotFoundException();
+                        temp=File.createTempFile("recent-",".bin",getCacheDir());
+                        try(OutputStream out=new FileOutputStream(temp)){
+                            byte[] buf=new byte[65536];
+                            int n,total=0;
+                            while((n=in.read(buf))!=-1){
+                                total+=n;
+                                if(total>40*1024*1024){
+                                    temp.delete();
+                                    runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("tooLarge()",null);});
+                                    return;
+                                }
+                                out.write(buf,0,n);
+                            }
+                            if(total==0)throw new IOException();
+                        }
+                        copy=temp;
+                    }catch(Exception e){
+                        if(temp!=null)temp.delete();
+                        String saved=previous==null?"":previous.optString("copy");
+                        if(!saved.matches("recent-[a-zA-Z0-9_-]+[.]bin"))throw e;
+                        copy=new File(getCacheDir(),saved);
+                        if(!copy.isFile())throw e;
+                        fallback=true;
+                    }
+                    item.put("copy",copy.getName());
+                }
+                final File source=copy;
+                final boolean cached=fallback;
                 runOnUiThread(()->{
-                    if(ticket!=generation)return;
-                    remember(uri,item,persist);
+                    if(ticket!=generation){if(source!=null && !cached)source.delete();return;}
+                    pending=item;
+                    localCopy=source;
                     current=uri;
-                    web.evaluateJavascript("readFile("+JSONObject.quote(title)+")",null);
+                    web.evaluateJavascript("readFile("+JSONObject.quote(title)+",false,"+ticket+","+cached+")",null);
                 });
-            }catch(Exception e){runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("failed()",null);});}
+            }catch(Exception e){runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("unavailable()",null);});}
         }).start();
     }
     private void goHome(){
         generation++;
         viewing=false;
         current=null;
+        localCopy=null;
+        pending=null;
         setIntent(new Intent());
         web.loadUrl(ROOT+"index.html");
     }

@@ -60,6 +60,12 @@ pageCount.onclick=()=>{
 };
 let pageWidth=1,pageHeight=1;
 function paint(){
+    if(content.lastElementChild?.classList.contains('slidePage')){
+        const page=content.lastElementChild;
+        const space=Math.max(0,Math.ceil(pane.clientHeight/scale)-page.offsetHeight-page.previousElementSibling.offsetHeight);
+        page.style.marginBottom=space+'px';
+        pageHeight=content.scrollHeight;
+    }
     bounds.style.width=Math.ceil(pageWidth*scale)+'px';
     bounds.style.height=Math.ceil(pageHeight*scale)+'px';
     content.style.transform='scale('+scale+')';
@@ -161,17 +167,25 @@ function loading(){
 function unsupported(){
     $('status').textContent='Выберите документ DOC, DOCX, PPT, PPTX, XLS или XLSX.';
 }
+function tooLarge(){
+    $('status').textContent='Размер файла превышает 40 МБ.';
+}
+function unavailable(){
+    $('status').textContent='Нет доступа к файлу. Возможно, он был перемещён или приложение выдало временный доступ.';
+    add($('status'),'button','Выбрать файл заново').onclick=()=>Reader.pick();
+}
 function failed(){
     content.replaceChildren();
     tabs.replaceChildren();
-    $('status').textContent='Не удалось открыть файл. Выберите его заново и проверьте, что он не повреждён и не защищён паролем.';
+    $('status').textContent='Не удалось прочитать содержимое. Проверьте формат файла и защиту паролем.';
+    add($('status'),'button','Выбрать другой файл').onclick=()=>Reader.pick();
 }
-async function readFile(name,create=false){
+async function readFile(name,create=false,ticket=0,cached=false){
     $('title').textContent=name;
     try{
         const ext=name.split('.').pop().toLowerCase();
-        const response=await fetch(create?'blank.'+ext:'document',{cache:'no-store'});
-        if(!response.ok)throw Error('Unavailable');
+        const response=await fetch(create?'blank.'+ext:'document',{cache:'no-store'}).catch(()=>null);
+        if(!response?.ok)return unavailable();
         const data=await response.arrayBuffer();
         if(!data.byteLength || data.byteLength>40*1024*1024){
             $('status').textContent='Выберите непустой файл размером до 40 МБ.';
@@ -183,6 +197,12 @@ async function readFile(name,create=false){
         await renderFile(data,ext);
         $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);
         $('status').textContent='';
+        if(ticket)Reader.opened(ticket);
+        if(cached){
+            $('title').textContent='Копия · '+name;
+            $('status').textContent='Оригинал недоступен. Открыта последняя сохранённая копия.';
+            add($('status'),'button','Понятно').onclick=()=>{$('status').textContent=''};
+        }
         if(create){await toggleEditor();changed()}
     }catch(error){console.error(error);failed()}
 }
@@ -335,6 +355,44 @@ function sheetTab(book,name,index){
 }
 const nodes=(root,tag)=>Array.from(root.getElementsByTagNameNS('*',tag));
 let disposeSlides=()=>{};
+// A substituted font can push a line into the top edge of an inline photo.
+// Wait for the renderer to create the images and finish its font adjustment.
+function fitSlideText(handle){
+    const slide=handle.element;
+    handle.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(!slide.isConnected || !slide.offsetHeight)return;
+        const bounds=slide.getBoundingClientRect();
+        const ratio=bounds.height/slide.offsetHeight;
+        if(!ratio)return;
+        const lines=[];
+        for(const shape of slide.children){
+            if(!shape.textContent.trim() || shape.querySelector('img,svg,canvas'))continue;
+            const walker=document.createTreeWalker(shape,NodeFilter.SHOW_TEXT);
+            for(let node=walker.nextNode();node;node=walker.nextNode()){
+                if(!node.textContent.trim())continue;
+                const range=document.createRange();
+                range.selectNodeContents(node);
+                lines.push(...range.getClientRects());
+            }
+        }
+        for(const picture of slide.children){
+            if(!picture.querySelector('img') || picture.textContent.trim() || picture.style.transform)continue;
+            const rect=picture.getBoundingClientRect();
+            if(rect.height>bounds.height*.75 || rect.height<bounds.height*.1)continue;
+            const overlap=lines.filter(line=>line.left<rect.right && line.right>rect.left &&
+                line.top<rect.top && line.bottom>rect.top && line.bottom-rect.top<line.height);
+            if(!overlap.length)continue;
+            const delta=Math.max(...overlap.map(l=>l.bottom))-rect.top+4*ratio;
+            if(delta>rect.height*.25)continue;
+            const space=Math.min(bounds.bottom,...lines.filter(l=>l.top>=rect.bottom &&
+                l.left<rect.right && l.right>rect.left).map(l=>l.top));
+            const k=Math.min(1,(space-rect.top-delta)/rect.height);
+            if(k<.78)continue;
+            picture.style.transformOrigin='top center';
+            picture.style.transform='translateY('+delta/ratio+'px) scale('+k+')';
+        }
+    }))).catch(()=>{});
+}
 async function slides(data){
     const mounted=new Map();
     let observer;
@@ -348,9 +406,9 @@ async function slides(data){
         const files=await api.parseZip(data,api.RECOMMENDED_ZIP_LIMITS);
         const deck=api.buildPresentation(files);
         if(!deck.slides.length || !deck.width || !deck.height)throw Error('Missing slide layout');
-        editor.presentation={api,deck};
+        editor.presentation={api,deck,pages:[],index:0};
         $('play').hidden=false;
-        const pages=[];
+        const pages=editor.presentation.pages;
         function mount(index){
             const page=pages[index];
             if(mounted.has(page))return;
@@ -359,11 +417,16 @@ async function slides(data){
                 onNavigate:target=>pages[target.slideIndex]?.scrollIntoView({block:'center'})
             });
             page.replaceChildren(handle.element);
+            fitSlideText(handle);
             mounted.set(page,handle);
         }
         for(let i=0;i<deck.slides.length;i++){
             const label=add(content,'div','Слайд '+(i+1)+' из '+deck.slides.length,'slideNumber');
             label.style.fontSize=Math.round(deck.width/30)+'px';
+            const read=add(label,'button','Текст');
+            read.onclick=()=>showNotes(i);
+            const start=add(label,'button','▶ Показ');
+            start.onclick=()=>showSlide(i);
             const page=add(content,'div','','slidePage');
             page.style.width=deck.width+'px';
             page.style.height=deck.height+'px';
@@ -373,6 +436,7 @@ async function slides(data){
         fitting=true;
         layout(deck.width);
         pane.scrollTo(0,0);
+        setupSlideStrip();
         if(deck.slides.length>12 && window.IntersectionObserver){
             observer=new IntersectionObserver(entries=>{
                 for(const {target,isIntersecting} of entries){
@@ -391,6 +455,9 @@ async function slides(data){
         }else pages.forEach((_,i)=>mount(i));
     }catch(error){
         console.error(error);
+        editor.presentation=null;
+        $('play').hidden=true;
+        tabs.replaceChildren();
         disposeSlides();
         content.replaceChildren();
         add(content,'div','Упрощённый просмотр · макет слайдов недоступен','empty');

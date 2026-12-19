@@ -5,3 +5,10 @@ local.properties
 *.jks
 *.idsig
 .idea/
+# Personal Office files used for local testing, excluding packaged templates
+/*.doc
+/*.docx
+/*.xls
+/*.xlsx
+/*.ppt
+/*.pptx

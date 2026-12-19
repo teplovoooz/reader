@@ -1,4 +1,6 @@
 body{background:#f5f6f8;color:#202633}
+#status:not(:empty){text-align:center;color:#55607f;padding:16px;line-height:1.45}
+#status button{margin:8px auto 0;color:var(--brand);font-weight:bold}
 #home{padding:22px 18px 36px}
 header{margin-bottom:20px;font-size:26px}
 header svg{width:36px;height:36px}
@@ -58,13 +60,24 @@ header svg{width:36px;height:36px}
 #viewer[data-type=ppt] .slideActions{margin:0 -12px 12px;border-radius:12px 12px 0 0;color:var(--brand)}
 #viewer[data-type=ppt] #fields label:first-of-type textarea{font-size:21px;font-weight:bold}
 #viewer #fields textarea:focus{outline-color:var(--brand)}
-#viewer .slideNumber{color:var(--brand)}
+#viewer .slideNumber{color:var(--brand);display:flex;justify-content:space-between;align-items:center;padding:.3em .85em}
+.slideNumber button{font-size:inherit;color:inherit;padding:.45em;min-height:0;font-weight:500}
+.slideNumber button:first-child{margin-left:auto;margin-right:.65em}
+#readSlide{position:fixed;inset:0;display:flex;flex-direction:column;background:#fff;z-index:11}
+#readSlide nav{padding-left:20px;color:white;background:#b64221}
+#closeSlideText{color:white}
+#slideText{padding:0 20px 32px;overflow:auto;line-height:1.55;font-size:18px;white-space:pre-line;overflow-wrap:anywhere}
+#slideText p:first-child{font-size:23px;font-weight:bold}
+#viewer[data-type=ppt] #tabs{gap:6px;position:relative;padding:6px 9px;align-items:center}
+#viewer[data-type=ppt] #tabs button{border:1px solid #d5d9de;min-width:52px;min-height:36px;border-radius:6px;padding:0 10px}
+#viewer[data-type=ppt] #tabs .active{border:2px solid var(--brand)}
 #show{position:fixed;inset:0;z-index:10;background:#111;display:flex;flex-direction:column}
 #stage{position:relative;overflow:hidden;flex:1;background:#080808}
 #show footer{display:flex;align-items:center;gap:8px;color:white;padding:2px 12px}
 #show button{color:white;font-size:30px;min-width:46px}
 #show button:disabled{opacity:.35}
 #show #exitShow{margin-right:auto;font-size:15px}
+#show #position{font-size:16px;min-width:68px;font-variant-numeric:tabular-nums}
 @media(max-height:500px){
  #viewer nav{height:44px}
  #viewer #tools{min-height:36px;font-size:12px}

@@ -27,6 +27,7 @@ function changed(){
     $('hint').textContent=editor.converted?'Копия в XLSX':'Есть изменения';
 }
 function leaveDocument(){
+    if(!$('readSlide').hidden){$('readSlide').hidden=true;return}
     if(!$('show').hidden)return endShow();
     if(!editor)return Reader.home();
     if(editor.busy)return;

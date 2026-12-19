@@ -119,6 +119,7 @@ $('value').onkeydown=e=>{
 $('enterCell').onclick=()=>{commitCell();$('value').blur()};
 function displayWorkspace(active){
     $('play').hidden=active || !editor.presentation;
+    tabs.hidden=active && editor.ext==='pptx';
     $('formula').hidden=!active || editor.ext!=='xlsx';
     clearCell();
     if(!active)return;
@@ -160,6 +161,60 @@ function replaceWords(){
     if(editor.past.length)editor.past.at(-1).time=0;
     $('hint').textContent=count?'Заменено вхождений — '+count:'Текст не найден';
 }
+function setupSlideStrip(){
+    tabs.replaceChildren();
+    const pres=editor.presentation;
+    pres.pages.forEach((page,i)=>{
+        const btn=add(tabs,'button',i+1);
+        btn.setAttribute('aria-label','Слайд '+(i+1));
+        btn.onclick=()=>jumpSlide(i);
+    });
+    highlightSlide(0);
+}
+function highlightSlide(index){
+    const pres=editor?.presentation;
+    if(!pres || !tabs.children[index])return;
+    tabs.children[pres.index]?.classList.remove('active');
+    pres.index=index;
+    const btn=tabs.children[index];
+    btn.classList.add('active');
+    if(btn.offsetLeft<tabs.scrollLeft || btn.offsetLeft+btn.offsetWidth>tabs.scrollLeft+tabs.clientWidth)
+        tabs.scrollLeft=btn.offsetLeft-tabs.clientWidth/2+btn.offsetWidth/2;
+}
+function jumpSlide(index){
+    const page=editor.presentation.pages[index];
+    if(!page)return;
+    const label=page.previousElementSibling;
+    pane.scrollTo(0,label.offsetTop*scale);
+    highlightSlide(index);
+}
+let slideFrame=0;
+pane.addEventListener('scroll',()=>{
+    if(!editor?.presentation || slideFrame || editor.active)return;
+    slideFrame=requestAnimationFrame(()=>{
+        slideFrame=0;
+        if(!editor?.presentation || editor.active)return;
+        const pages=editor.presentation.pages;
+        const first=pages[0],stride=(first.offsetHeight+first.previousElementSibling.offsetHeight)*scale;
+        const index=Math.floor((pane.scrollTop+Math.min(pane.clientHeight/2,stride*.55))/stride);
+        if(index!==editor.presentation.index)highlightSlide(Math.min(index,pages.length-1));
+    });
+},{passive:true});
+function showNotes(index){
+    const page=editor.presentation.pages[index];
+    const body=$('slideText');
+    body.replaceChildren();
+    const blocks=page.querySelectorAll('div[style*="flex-direction: column"],td');
+    for(const block of blocks){
+        const value=block.innerText.trim();
+        if(value)add(body,'p',value);
+    }
+    if(!body.childElementCount)body.textContent=page.innerText.trim()||'На слайде нет доступного текста.';
+    $('textTitle').textContent='Слайд '+(index+1);
+    $('readSlide').hidden=false;
+    body.scrollTop=0;
+}
+$('closeSlideText').onclick=()=>{$('readSlide').hidden=true};
 let playing=null;
 function fitShow(){
     if(!playing)return;
@@ -181,15 +236,22 @@ function showSlide(index){
     $('prev').disabled=index===0;
     $('next').disabled=index===deck.slides.length-1;
     fitShow();
+    fitSlideText(handle);
 }
 function endShow(){
+    const index=playing?.index;
     playing?.handle.dispose();
     playing=null;
     $('stage').replaceChildren();
     $('show').hidden=true;
+    if(index!=null)jumpSlide(index);
 }
 window.addEventListener('resize',fitShow);
-$('play').onclick=()=>showSlide(0);
+$('play').onclick=()=>showSlide(editor.presentation.index);
+$('position').onclick=()=>{
+    const n=Number(prompt('Номер слайда от 1 до '+editor.presentation.deck.slides.length,playing.index+1));
+    if(Number.isInteger(n) && n>0)showSlide(n-1);
+};
 $('exitShow').onclick=endShow;
 $('next').onclick=()=>showSlide(playing.index+1);
 $('prev').onclick=()=>showSlide(playing.index-1);
