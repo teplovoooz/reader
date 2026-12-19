@@ -283,8 +283,10 @@ async function writeFormatting(clone,zip,edited){
         for(const [index,path] of editor.sheets.entries()){
             if(index>=editor.originalCount)await registerSheet(index,path,clone);
             if(!edited.has(path))continue;
-            const ref=editor.book.Sheets[editor.book.SheetNames[index]]['!ref'];
-            if(ref)nodes(edited.get(path),'dimension')[0]?.setAttribute('ref',ref);
+            const range=XLSX.utils.decode_range(editor.book.Sheets[editor.book.SheetNames[index]]['!ref']||'A1');
+            for(const change of editor.changes.values())if(change.index===index)includeCell(range,change.addr);
+            for(const key of editor.format.keys())if(key.startsWith(index+':'))includeCell(range,key.split(':')[1]);
+            nodes(edited.get(path),'dimension')[0]?.setAttribute('ref',XLSX.utils.encode_range(range));
         }
     }
 }

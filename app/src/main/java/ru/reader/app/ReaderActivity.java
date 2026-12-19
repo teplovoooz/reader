@@ -27,6 +27,7 @@ public class ReaderActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getSharedPreferences("history",MODE_PRIVATE);
+        RecentCache.schedule(this);
         web=new WebView(this);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.addView(web);
@@ -83,6 +84,10 @@ public class ReaderActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.loadUrl(ROOT+"index.html");
     }
+    @Override protected void onResume(){
+        super.onResume();
+        new Thread(()->RecentCache.prune(getCacheDir())).start();
+    }
     private JSONArray history(){
         try{return new JSONArray(prefs.getString("files","[]"));}catch(Exception e){return new JSONArray();}
     }
@@ -114,6 +119,7 @@ public class ReaderActivity extends Activity {
         });}
         @JavascriptInterface public void opened(int ticket){runOnUiThread(()->{
             if(ticket!=generation || pending==null || current==null)return;
+            RecentCache.opened(localCopy);
             remember(current,pending,false);
             pending=null;
         });}
@@ -216,6 +222,7 @@ public class ReaderActivity extends Activity {
         int ticket=++generation;
         closePdf();
         pending=null;
+        RecentCache.use(this,null);
         localCopy=null;
         current=null;
         viewing=true;
@@ -271,7 +278,7 @@ public class ReaderActivity extends Activity {
                         String saved=previous==null?"":previous.optString("copy");
                         if(!saved.matches("recent-[a-zA-Z0-9_-]+[.]bin"))throw e;
                         copy=new File(getCacheDir(),saved);
-                        if(!copy.isFile())throw e;
+                        if(!RecentCache.available(copy))throw e;
                         fallback=true;
                     }
                     item.put("copy",copy.getName());
@@ -300,6 +307,7 @@ public class ReaderActivity extends Activity {
                         return;
                     }
                     pending=item;
+                    RecentCache.use(this,source);
                     localCopy=source;
                     current=uri;
                     pdf=ready;
@@ -314,12 +322,13 @@ public class ReaderActivity extends Activity {
         closePdf();
         viewing=false;
         current=null;
+        RecentCache.use(this,null);
         localCopy=null;
         pending=null;
         setIntent(new Intent());
         web.loadUrl(ROOT+"index.html");
     }
-    @Override protected void onDestroy(){generation++;closePdf();discardDraft();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;RecentCache.use(this,null);closePdf();discardDraft();super.onDestroy();}
     @Override public void onBackPressed(){
         if(viewing)web.evaluateJavascript("leaveDocument()",null);
         else super.onBackPressed();

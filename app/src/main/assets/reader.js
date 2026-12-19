@@ -88,7 +88,15 @@ if(window.ResizeObserver)new ResizeObserver(()=>{
     paint();
     if(pageStarts.length && !pane.hidden)measurePages();
 }).observe(content);
-if(window.ResizeObserver)new ResizeObserver(countAfterScroll).observe(pane);
+let viewportWidth=0;
+function resizeViewer(){
+    // An ACTION_VIEW launch can render before Android applies the window insets.
+    const width=pane.clientWidth;
+    if(width && width!==viewportWidth && fitting && content.childElementCount)fitWidth();
+    viewportWidth=width;
+    countAfterScroll();
+}
+if(window.ResizeObserver)new ResizeObserver(resizeViewer).observe(pane);
 function zoomTo(value,x=pane.clientWidth/2,y=pane.clientHeight/2){
     const next=Math.max(.05,Math.min(4,value));
     const ratio=next/scale;
@@ -100,7 +108,9 @@ function zoomTo(value,x=pane.clientWidth/2,y=pane.clientHeight/2){
 }
 function fitWidth(){
     fitting=true;
-    zoomTo(Math.min(1,pane.clientWidth/pageWidth),0,0);
+    const sheet=content.querySelector('table.grid');
+    const width=sheet?Number(sheet.dataset.fitWidth):pageWidth;
+    zoomTo(Math.max(sheet ? .65 : 0,Math.min(1,pane.clientWidth/width)),0,0);
     pane.scrollLeft=0;
 }
 let tap=null;
@@ -129,7 +139,7 @@ pane.addEventListener('touchmove',e=>{
     zoomTo(pinch.scale*distance(e.touches)/pinch.start,pinch.x,pinch.y);
 },{passive:false});
 pane.ontouchcancel=()=>{pinch=null;tap=null};
-window.addEventListener('resize',()=>{if(fitting)fitWidth()});
+window.addEventListener('resize',resizeViewer);
 function add(parent,tag,text='',cls=''){
     const el=document.createElement(tag);
     el.textContent=text;
@@ -223,6 +233,8 @@ async function renderFile(data,ext){
         if(ext==='docx'){
             await docx.renderAsync(data,content,null,{ignoreWidth:false,ignoreHeight:false,ignoreFonts:true,breakPages:true,ignoreLastRenderedPageBreak:false,renderAltChunks:false,useBase64URL:true});
             const pages=Array.from(content.querySelectorAll('section.docx'));
+            await Promise.all([...content.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));
+            await document.fonts.ready;
             fitting=true;
             layout(Math.max(1,...pages.map(p=>p.offsetWidth||794))+16);
         }else if(ext==='pptx')await slides(data);
@@ -234,11 +246,25 @@ async function renderFile(data,ext){
 async function workbook(data){
     const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true,cellNF:true});
     editor.book=book;
+    // Exporters sometimes leave a stale dimension after adding rows or columns.
+    for(const sheet of Object.values(book.Sheets)){
+        const range=XLSX.utils.decode_range(sheet['!ref']||'A1');
+        for(const addr in sheet)if(/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(addr))includeCell(range,addr);
+        sheet['!ref']=XLSX.utils.encode_range(range);
+    }
     if(editor.created)book.Sheets[book.SheetNames[0]]['!ref']='A1:L100';
     if(editor.ext==='xlsx')await loadFilters(book);
     if(!book.SheetNames.length)throw Error('Empty workbook');
     book.SheetNames.forEach((name,index)=>sheetTab(book,name,index));
     tabs.firstChild.click();
+}
+function includeCell(range,addr){
+    const {r,c}=XLSX.utils.decode_cell(addr);
+    if(r>=1048576 || c>=16384)return;
+    range.s.r=Math.min(range.s.r,r);
+    range.s.c=Math.min(range.s.c,c);
+    range.e.r=Math.max(range.e.r,r);
+    range.e.c=Math.max(range.e.c,c);
 }
 function columnWidth(sheet,c){
     const info=sheet['!cols']?.[c];
@@ -298,8 +324,18 @@ function sheetTab(book,name,index){
             for(const other of tabs.children)other.classList.toggle('active',btn===other);
             const sheet=book.Sheets[name];
             if(!sheet['!ref'])sheet['!ref']='A1';
-            const {s,e}=XLSX.utils.decode_range(sheet['!ref']);
-            let row=s.r,col=s.c;
+            const used=XLSX.utils.decode_range(sheet['!ref']).e;
+            for(const merge of sheet['!merges']||[]){
+                used.r=Math.max(used.r,merge.e.r);
+                used.c=Math.max(used.c,merge.e.c);
+            }
+            // Show space for new entries without writing empty cells into the file.
+            const s={r:0,c:0},e={
+                r:Math.min(1048575,Math.max(99,used.r+20)),
+                c:Math.min(16383,Math.max(11,used.c+4))
+            };
+            let row=0,col=0;
+            fitting=true;
             function draw(){
                 clearCell();
                 content.replaceChildren();
@@ -324,6 +360,7 @@ function sheetTab(book,name,index){
                     const px=columnWidth(sheet,c);
                     add(cols,'col').style.width=px+'px';
                     width+=px;
+                    if(c===Math.min(endC,Math.max(col+3,used.c)))table.dataset.fitWidth=width;
                 }
                 table.style.width=width+'px';
                 const head=add(add(table,'thead'),'tr');

@@ -2,9 +2,12 @@ body{background:#f5f6f8;color:#202633}
 #status:not(:empty){text-align:center;color:#55607f;padding:16px;line-height:1.45}
 #status button{margin:8px auto 0;color:var(--brand);font-weight:bold}
 #home{padding:22px 18px 36px}
-header{margin-bottom:20px;font-size:26px}
-header svg:first-child{width:50px;height:45px}
-header svg:last-child{width:137px;height:29px}
+#home header{margin-bottom:20px;gap:clamp(6px,2.4vw,12px)}
+#home .byline{flex:none;margin-left:auto;text-align:right;color:#53617b;font:12px/1.35 Roboto,Arial,sans-serif;letter-spacing:normal}
+#home .byline b{display:block;color:#0a103e;font-size:14px}
+#home header svg:first-of-type{width:50px;height:auto}
+#home header svg:last-of-type{width:137px;height:auto}
+#home header svg{min-width:0}
 .fileSearch{background:white;border:1px solid #e3e5e9;padding:0 14px;display:flex;align-items:center;gap:12px;border-radius:12px;color:#77808e}
 .fileSearch input{width:100%;height:44px;background:transparent;border:0;outline:0;font:inherit}
 .fileSearch:focus-within{border-color:#2255b0}

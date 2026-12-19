@@ -1,7 +1,6 @@
 *{box-sizing:border-box}body{margin:0;background:#f6f7fb;color:#192342;font:16px Roboto,Arial,sans-serif}
 main{max-width:620px;margin:auto;padding:28px 20px}
-header,.row,nav,button{display:flex;align-items:center;gap:12px}
-header{font-weight:bold;font-size:27px;letter-spacing:-.8px;margin-bottom:26px}
+#home header,.row,nav,button{display:flex;align-items:center;gap:12px}
 button{border:none;background:none;cursor:pointer;font:inherit;color:#254bc8;justify-content:center;min-height:44px}
 button:active{opacity:.68}
 #pick{background:#2347c7;color:white;border-radius:15px;width:100%;margin:24px auto 0;height:54px;font-weight:bold}
@@ -23,7 +22,10 @@ nav{height:58px;background:white;padding-right:15px;border-bottom:1px solid #e3e
 #content{flex:1;overflow:auto;touch-action:pan-x pan-y}
 #bounds{position:relative;overflow:clip;margin:0 auto}
 #page{position:absolute;top:0;left:0;transform-origin:0 0;display:flow-root;-webkit-text-size-adjust:none}
-#content section.docx{flex-shrink:0;margin:0 auto 10px!important}
+#content section.docx{flex:none;margin:0 auto 10px!important;box-sizing:border-box}
+#content section.docx>article{min-width:0;overflow-wrap:anywhere}
+#content section.docx table{max-width:100%}
+#content section.docx td{overflow-wrap:anywhere}
 #content .docx-wrapper{padding:8px;background:transparent}
 #content .paper img,#content .docx img{max-width:100%;height:auto}
 .slidePage{position:relative;overflow:hidden;background:white;color:#000}
