@@ -28,6 +28,13 @@
 </main>
 <div id="viewer" hidden><nav><button id="back" aria-label="Назад">←</button><strong id="title"></strong><button id="pageCount" hidden></button><button id="play" aria-label="Показ слайдов" hidden><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="15" rx="2"/><path d="M12 18v4M8 22h8M10 7l5 3.5-5 3.5z"/></svg></button><button id="edit" hidden>Изменить</button></nav>
 <div id="tools" hidden><div id="history"><button id="undo" aria-label="Отменить ввод" disabled>↶</button><button id="redo" aria-label="Повторить ввод" disabled>↷</button></div><span id="hint" role="status"></span><button id="save" disabled>Сохранить как…</button></div>
+<div id="findBar" hidden>
+<input id="findQuery" type="search" enterkeyhint="search" placeholder="Найти в файле" aria-label="Найти в файле" maxlength="160" autocomplete="off">
+<span id="findCount" role="status"></span>
+<button id="findPrev" aria-label="Предыдущее совпадение">↑</button>
+<button id="findNext" aria-label="Следующее совпадение">↓</button>
+<button id="findClose" aria-label="Закрыть поиск">×</button>
+</div>
 <div id="editBar" hidden></div>
 <div id="fields" hidden></div>
 <div id="formula" hidden><button id="address" aria-label="Перейти к ячейке">A1</button><i>ƒx</i><input id="value" aria-label="Значение или формула" autocomplete="off" placeholder="Значение или формула"><button id="enterCell" aria-label="Ввести">✓</button></div>
@@ -37,9 +44,21 @@
 <script src="zip.js"></script><script src="word.js"></script><script src="excel.js"></script><script src="reader.js"></script>
 <div id="readSlide" hidden><nav><strong id="textTitle"></strong><button id="closeSlideText">Закрыть</button></nav><article id="slideText"></article></div>
 <div id="filterBox" hidden><div id="filterPanel">
-<strong id="filterTitle"></strong><input id="search" type="search" placeholder="Поиск значений">
+<strong id="filterTitle"></strong>
+<select id="criterion" aria-label="Условие фильтра">
+<option value="">Выбрать значения</option>
+<option value="has">Содержит</option><option value="not">Не содержит</option>
+<option value="starts">Начинается с</option><option value="ends">Заканчивается на</option>
+<option value="eq">Равно</option><option value="ne">Не равно</option>
+<option value="gt">Больше</option><option value="ge">Больше или равно</option>
+<option value="lt">Меньше</option><option value="le">Меньше или равно</option>
+<option value="between">Между</option>
+<option value="empty">Пустые</option><option value="filled">Непустые</option>
+</select>
+<input id="search" type="search" placeholder="Поиск значений">
+<input id="upperLimit" placeholder="До включительно" hidden>
 <div class="filterActions"><button id="all">Выбрать все</button><button id="none">Снять выбор</button></div>
 <div id="values"></div>
 <div class="filterActions"><button id="cancelFilter">Отмена</button><button id="clearFilter">Сбросить</button><button id="applyFilter">Применить</button></div>
 </div></div>
-<script src="editor.js"></script><script src="filters.js"></script><script src="format.js"></script><script src="calc.js"></script><script src="office.js"></script><script src="pdf.js"></script></body></html>
+<script src="editor.js"></script><script src="filters.js"></script><script src="format.js"></script><script src="calc.js"></script><script src="office.js"></script><script src="pdf.js"></script><script src="find.js"></script></body></html>

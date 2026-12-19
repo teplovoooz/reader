@@ -60,6 +60,12 @@ public class ReaderActivity extends Activity {
                     if(url.startsWith(ROOT)){
                         String file=url.substring(ROOT.length());
                         PdfBook book=pdf;
+                        if(book!=null && file.startsWith("find/")){
+                            String[] path=file.split("/",4);
+                            if(path.length==4 && book.ticket==Integer.parseInt(path[1]))
+                                return new WebResourceResponse("application/json","utf-8",
+                                    book.find(Integer.parseInt(path[2]),Uri.decode(path[3])));
+                        }
                         if(book!=null && file.matches("pdf/[0-9]+/[0-9]+/[0-9]+")){
                             String[] path=file.split("/");
                             if(book.ticket==Integer.parseInt(path[1]))

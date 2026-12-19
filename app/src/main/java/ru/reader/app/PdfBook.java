@@ -35,6 +35,23 @@ final class PdfBook implements AutoCloseable {
         return json.append(']').toString();
     }
 
+    synchronized InputStream find(int index,String query) throws IOException {
+        if(closed || index<0 || index>=renderer.getPageCount() || query.isEmpty() || query.length()>160)
+            throw new IOException();
+        if(android.os.Build.VERSION.SDK_INT<35)return new ByteArrayInputStream("null".getBytes());
+        org.json.JSONArray hits=new org.json.JSONArray();
+        try(PdfRenderer.Page page=renderer.openPage(index)){
+            for(android.graphics.pdf.models.PageMatchBounds match:page.searchText(query)){
+                org.json.JSONArray boxes=new org.json.JSONArray();
+                for(android.graphics.RectF r:match.getBounds())
+                    boxes.put(new org.json.JSONArray().put((Object)r.left).put((Object)r.top)
+                        .put((Object)r.width()).put((Object)r.height()));
+                if(boxes.length()>0)hits.put(boxes);
+            }
+        }
+        return new ByteArrayInputStream(hits.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     synchronized InputStream draw(int index,int requested) throws IOException {
         if(closed || index<0 || index>=renderer.getPageCount())throw new IOException();
         try(PdfRenderer.Page page=renderer.openPage(index)){

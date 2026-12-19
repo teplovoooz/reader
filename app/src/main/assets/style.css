@@ -82,4 +82,4 @@ nav{flex-shrink:0}
 #values input{flex-shrink:0;width:20px;height:20px;accent-color:#2347c7}
 #applyFilter{font-weight:bold}
 .grid td.filtered{background:#dfedff;color:#17459b}
-.grid .funnel{width:100%;font-size:inherit;line-height:1.3;min-height:30px;font-weight:bold;justify-content:space-between;padding:0;gap:2px;text-align:left;color:#184da5}
+.grid .funnel{display:block;width:100%;min-height:0;font:inherit;white-space:inherit;overflow-wrap:inherit;padding:0;text-align:inherit;color:inherit}

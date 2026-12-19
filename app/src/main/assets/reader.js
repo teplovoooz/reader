@@ -108,7 +108,7 @@ function zoomTo(value,x=pane.clientWidth/2,y=pane.clientHeight/2){
 }
 function fitWidth(){
     fitting=true;
-    const sheet=content.querySelector('table.grid');
+    const sheet=content.querySelector('.sheetCanvas');
     const width=sheet?Number(sheet.dataset.fitWidth):pageWidth;
     zoomTo(Math.max(sheet ? .65 : 0,Math.min(1,pane.clientWidth/width)),0,0);
     pane.scrollLeft=0;
@@ -165,6 +165,9 @@ $('back').onclick=()=>leaveDocument();
 $('clear').onclick=()=>{Reader.clear();recent([])};
 recent(JSON.parse(Reader.recent()));
 function loading(){
+    closeFind();
+    disposeGrid();
+    $('openFind').hidden=true;
     disposePdf();
     pageStarts=[];
     pageCount.hidden=true;
@@ -217,6 +220,7 @@ async function readFile(name,create=false,ticket=0,cached=false){
     }catch(error){console.error(error);failed()}
 }
 function confirmOpen(name,ticket,cached){
+    $('openFind').hidden=false;
     if(ticket)Reader.opened(ticket);
     if(cached){
         $('title').textContent='Копия · '+name;
@@ -318,85 +322,117 @@ function spillRow(tr){
         spare=0;
     }
 }
+let disposeGrid=()=>{};
 function sheetTab(book,name,index){
-        const btn=add(tabs,'button',name);
-        btn.onclick=()=>{
-            for(const other of tabs.children)other.classList.toggle('active',btn===other);
-            const sheet=book.Sheets[name];
-            if(!sheet['!ref'])sheet['!ref']='A1';
-            const used=XLSX.utils.decode_range(sheet['!ref']).e;
-            for(const merge of sheet['!merges']||[]){
-                used.r=Math.max(used.r,merge.e.r);
-                used.c=Math.max(used.c,merge.e.c);
+    const btn=add(tabs,'button',name);
+    btn.onclick=()=>btn.showCell();
+    btn.showCell=target=>{
+        clearCell();
+        disposeGrid();
+        for(const other of tabs.children)other.classList.toggle('active',btn===other);
+        const sheet=book.Sheets[name];
+        if(!sheet['!ref'])sheet['!ref']='A1';
+        const used=XLSX.utils.decode_range(sheet['!ref']).e;
+        for(const merge of sheet['!merges']||[]){
+            used.r=Math.max(used.r,merge.e.r);
+            used.c=Math.max(used.c,merge.e.c);
+        }
+        for(const edit of editor.changes.values())if(edit.index===index){
+            const pos=XLSX.utils.decode_cell(edit.addr);
+            used.r=Math.max(used.r,pos.r);
+            used.c=Math.max(used.c,pos.c);
+        }
+        const lastRow=Math.min(1048575,Math.max(99,used.r+20));
+        const lastCol=Math.min(16383,Math.max(11,used.c+4));
+        ensureFilterHeaders(sheet,index);
+        const visible=visibleRows(index,0,lastRow,sheet);
+        const offsets=[48];
+        for(let c=0;c<=lastCol;c++)offsets.push(offsets[c]+columnWidth(sheet,c));
+        const width=offsets[lastCol+1];
+        const virtual=visible.length*(lastCol+1)>35000;
+        const rowSize=32;
+        const root=document.createElement('div');
+        content.replaceChildren(root);
+        root.style.width=width+'px';
+        root.className='sheetCanvas';
+        root.dataset.fitWidth=offsets[Math.min(lastCol,Math.max(3,used.c))+1];
+        if(!target)fitting=true;
+        const pos=target?XLSX.utils.decode_cell(target):{r:0,c:0};
+        const focus=Math.max(0,visible.indexOf(pos.r));
+        let frame=0,grid,firstRow=-1,endRow=-1,col=-1,endC=-1;
+        function draw(top,left){
+            const height=pane.clientHeight/scale,screen=pane.clientWidth/scale;
+            const start=virtual?Math.max(0,Math.floor(top/rowSize)-40):0;
+            const end=virtual?Math.min(visible.length,Math.ceil((top+height)/rowSize)+40):visible.length;
+            let from=0,to=lastCol;
+            if(virtual && lastCol>75){
+                while(from<lastCol && offsets[from+1]<left-480)from++;
+                while(to>from && offsets[to]>left+screen+480)to--;
             }
-            // Show space for new entries without writing empty cells into the file.
-            const s={r:0,c:0},e={
-                r:Math.min(1048575,Math.max(99,used.r+20)),
-                c:Math.min(16383,Math.max(11,used.c+4))
-            };
-            let row=0,col=0;
-            fitting=true;
-            function draw(){
-                clearCell();
-                content.replaceChildren();
-                pane.scrollTo(0,0);
-                const visible=visibleRows(index,s.r,e.r,sheet);
-                const endC=Math.min(e.c,col+49);
-                if(visible.length>200 || e.c-s.c>=50){
-                    const bar=add(content,'div','','row');
-                    function jump(label,r,c){
-                        add(bar,'button',label).onclick=()=>{row=r;col=c;draw()};
-                    }
-                    if(row>s.r)jump('↑ 200',row-200,col);
-                    if(col>s.c)jump('← 50',row,col-50);
-                    if(endC<e.c)jump('50 →',row,col+50);
-                    if(row-s.r+200<visible.length)jump('200 ↓',row+200,col);
+            if(grid && firstRow<=Math.max(0,start+24) && endRow>=Math.min(visible.length,end-24)
+                && offsets[col]<=Math.max(48,left-100) && offsets[endC+1]>=Math.min(width,left+screen+100))return;
+            firstRow=start;endRow=end;col=from;endC=to;
+            const rows=visible.slice(start,end);
+            const table=document.createElement('table');
+            table.className=virtual?'grid windowed':'grid';
+            table.style.width=(48+offsets[to+1]-offsets[from])+'px';
+            table.style.marginLeft=(offsets[from]-48)+'px';
+            if(virtual)table.style.top=(start*rowSize)+'px';
+            const cols=add(table,'colgroup');
+            add(cols,'col').style.width='48px';
+            for(let c=from;c<=to;c++)add(cols,'col').style.width=columnWidth(sheet,c)+'px';
+            const head=add(add(table,'thead'),'tr');
+            add(head,'th');
+            for(let c=from;c<=to;c++)add(head,'th',XLSX.utils.encode_col(c));
+            const body=add(table,'tbody');
+            const merges=mergedCells(sheet,rows,from,to);
+            for(const r of rows){
+                const tr=add(body,'tr');
+                add(tr,'th',r+1);
+                for(let c=from;c<=to;c++){
+                    const merge=merges.get(r+':'+c);
+                    if(merge===null)continue;
+                    const addr=XLSX.utils.encode_cell(merge?.anchor||{r,c});
+                    const cell=sheet[addr];
+                    const td=add(tr,'td',cell ? cell.w ?? cell.v ?? (cell.f?'='+cell.f:'') : '');
+                    td.dataset.col=c;
+                    td.dataset.width=columnWidth(sheet,c);
+                    if(merge){td.colSpan=merge.cols;td.rowSpan=merge.rows}
+                    if(cell?.t==='n')td.style.textAlign='right';
+                    bindCell(td,index,addr,cell);
+                    bindFilter(td,index,r,c,sheet,()=>btn.click());
                 }
-                const table=add(content,'table','','grid');
-                const cols=add(table,'colgroup');
-                let width=48;
-                add(cols,'col').style.width='48px';
-                for(let c=col;c<=endC;c++){
-                    const px=columnWidth(sheet,c);
-                    add(cols,'col').style.width=px+'px';
-                    width+=px;
-                    if(c===Math.min(endC,Math.max(col+3,used.c)))table.dataset.fitWidth=width;
-                }
-                table.style.width=width+'px';
-                const head=add(add(table,'thead'),'tr');
-                add(head,'th');
-                for(let c=col;c<=endC;c++)add(head,'th',XLSX.utils.encode_col(c));
-                const body=add(table,'tbody');
-                const rows=visible.slice(row-s.r,row-s.r+200);
-                const merges=mergedCells(sheet,rows,col,endC);
-                for(const r of rows){
-                    const tr=add(body,'tr');
-                    add(tr,'th',r+1);
-                    for(let c=col;c<=endC;c++){
-                        const merge=merges.get(r+':'+c);
-                        if(merge===null)continue;
-                        const addr=XLSX.utils.encode_cell(merge?.anchor||{r,c});
-                        const cell=sheet[addr];
-                        const td=add(tr,'td',cell ? cell.w ?? cell.v ?? (cell.f?'='+cell.f:'') : '');
-                        td.dataset.col=c;
-                        td.dataset.width=columnWidth(sheet,c);
-                        if(cell?.f)td.dataset.formula='1';
-                        if(cell?.t==='s' || cell?.t==='str')td.dataset.text='1';
-                        if(merge){td.colSpan=merge.cols;td.rowSpan=merge.rows}
-                        if(cell && cell.t==='n')td.style.textAlign='right';
-                        if(editor.ext==='xlsx' || editor.ext==='xls'){
-                            bindCell(td,index,addr,cell);
-                            bindFilter(td,index,r,c,sheet,()=>{row=s.r;draw()});
-                        }
-                    }
-                }
-                layout(width);
-                if(editor.ext==='xlsx')refreshFormulas(index);
-                for(const tr of body.rows)spillRow(tr);
-                if(editor.active)content.querySelector('td[data-addr]')?.click();
             }
-            draw();
+            root.replaceChildren(table);
+            grid=table;
+            if(editor.ext==='xlsx')refreshFormulas(index);
+            for(const tr of body.rows)spillRow(tr);
+            placeFilterArrows(grid);
+        }
+        function update(){
+            frame=0;
+            const top=pane.scrollTop/scale;
+            if(virtual)draw(top,pane.scrollLeft/scale);
+            grid.tHead.style.transform='translateY('+Math.max(0,top-firstRow*rowSize)+'px)';
+        }
+        function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+        if(virtual)root.style.height=(visible.length*rowSize+42)+'px';
+        draw(focus*rowSize,offsets[pos.c]);
+        layout(width);
+        pane.scrollTo(target?Math.max(0,offsets[pos.c]*scale-pane.clientWidth/2):0,
+            target && virtual?Math.max(0,focus*rowSize*scale-pane.clientHeight/2):0);
+        update();
+        pane.addEventListener('scroll',schedule);
+        const observer=new ResizeObserver(schedule);
+        observer.observe(bounds);
+        observer.observe(pane);
+        disposeGrid=()=>{
+            pane.removeEventListener('scroll',schedule);
+            observer.disconnect();
+            cancelAnimationFrame(frame);
         };
+        if(editor.active && !target)root.querySelector('td[data-addr]')?.click();
+    };
 }
 const nodes=(root,tag)=>Array.from(root.getElementsByTagNameNS('*',tag));
 let disposeSlides=()=>{};
@@ -452,6 +488,7 @@ async function slides(data){
         const deck=api.buildPresentation(files);
         if(!deck.slides.length || !deck.width || !deck.height)throw Error('Missing slide layout');
         editor.presentation={api,deck,pages:[],index:0};
+        editor.presentation.mount=mount;
         $('play').hidden=false;
         const pages=editor.presentation.pages;
         function mount(index){

@@ -21,6 +21,7 @@ function setStyle(prop,value){
     style[prop]=value;
     editor.format.set(key,record);
     applyStyle(el,style);
+    if(el.classList.contains('filterHeader'))placeFilterArrows(el.parentElement);
     if(el.tagName==='TEXTAREA')growText(el);
     changed();
 }

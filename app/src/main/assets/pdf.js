@@ -90,7 +90,7 @@ function readPdf(name,ticket,cached,sizes){
         if(!(pw>0 && ph>0))return failed();
         const h=Math.round(width*ph/pw);
         pageStarts.push(y);
-        pages.push({x:10,w:width,h});
+        pages.push({x:10,w:width,h,pw});
         y+=h+18;
     }
     pdfSession={name,ticket,cached,pages,active:new Map()};

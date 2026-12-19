@@ -1,6 +1,7 @@
 'use strict';
 let editor;
 function resetEditor(name,ext,data){
+    closeFind();
     clearCell();
     $('play').hidden=$('formula').hidden=true;
     editor={format:new Map(),newParagraphs:[],name,ext,data,changes:new Map(),parts:new Map(),filters:new Map(),dirty:false,active:false,busy:false};
@@ -21,6 +22,7 @@ function busy(value){
     for(const field of $('fields').querySelectorAll('textarea'))field.readOnly=value;
 }
 function changed(){
+    if(!$('findBar').hidden)queueFind();
     editor.dirty=true;
     $('tools').hidden=false;
     $('save').disabled=false;
@@ -32,6 +34,7 @@ function leaveDocument(){
     if(!editor)return Reader.home();
     if(editor.busy)return;
     if(!$('filterBox').hidden){closeFilter();return}
+    if(!$('findBar').hidden)return closeFind();
     if(editor.active)return toggleEditor();
     if(!editor.dirty || confirm('Выйти без сохранения изменений?'))Reader.home();
 }
@@ -133,7 +136,11 @@ function bindCell(td,index,addr,cell){
         if(value===initial)editor.changes.delete(key);
         else editor.changes.set(key,{index,addr,value,formula:value.startsWith('=') && value.length>1,numeric: /^-?(0|[1-9]\d*)([.,]\d+)?$/.test(value)});
         const funnel=td.querySelector('.funnel');
-        if(funnel)funnel.firstChild.textContent=value;
+        if(funnel){
+            funnel.firstChild.textContent=value;
+            funnel.setAttribute('aria-label','Фильтр: '+value);
+            placeFilterArrows(td.parentElement);
+        }
         else td.textContent=value;
         td.classList.toggle('changed',value!==initial);
         refreshFormulas(index);
@@ -158,6 +165,7 @@ async function prepareLegacyWorkbook(){
         const data=XLSX.write(original.book,{bookType:'xlsx',type:'array',compression:true,cellStyles:true});
         editor={...original,ext:'xlsx',data,converted:true,parts:new Map(),filters:new Map()};
         await loadFilters(original.book);
+        original.book.SheetNames.forEach((name,index)=>ensureFilterHeaders(original.book.Sheets[name],index));
     }catch(error){
         editor=original;
         throw error;
@@ -165,6 +173,7 @@ async function prepareLegacyWorkbook(){
 }
 async function toggleEditor(){
     if(editor.busy)return;
+    closeFind();
     commitCell();
     const starting=!editor.active;
     busy(true);
@@ -182,6 +191,11 @@ async function toggleEditor(){
             if(!starting && fitting)fitWidth();
         }
         editor.active=starting;
+        if(!starting && editor.ext==='xlsx' && editor.changes.size){
+            const x=pane.scrollLeft,y=pane.scrollTop;
+            tabs.querySelector('.active')?.showCell(activeCell?.td.dataset.addr||'A1');
+            pane.scrollTo(x,y);
+        }
         updateHistory();
         showBar(starting);
         displayWorkspace(starting);

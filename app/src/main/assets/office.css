@@ -36,6 +36,16 @@ body{background:#f5f6f8;color:#202633}
 #viewer[data-type=ppt]{--brand:#b64221;--light:#ffede7}
 #viewer nav{height:54px;padding:0 9px 0 0;gap:4px;background:var(--brand);color:white;border:0}
 #viewer nav button{color:white;min-width:42px}
+
+#viewer #openFind{min-width:36px;padding:0}
+#findBar{display:flex;align-items:center;gap:3px;padding:4px 6px;background:white;border-bottom:1px solid #dfe4ea;flex:none}
+#findBar input{min-width:0;flex:1;background:#f0f3f7;border:none;border-radius:8px;padding:9px;font:16px Roboto,Arial,sans-serif}
+#findBar button{color:var(--brand);font-size:21px;width:36px;min-height:40px}
+#findBar button:disabled{opacity:.35}
+#findCount{font-size:13px;color:#425169;max-width:28%;overflow-wrap:anywhere}
+.findMark{position:absolute;background:#ffc40070;outline:2px solid #e98900;pointer-events:none;z-index:8}
+#page .grid td.findCell{background:#ffdf72;outline:2px solid #b65b00;outline-offset:-2px}
+#fields textarea.findCell{box-shadow:inset 0 0 0 2px #e98900}
 #viewer #edit{background:white;color:var(--brand);border-radius:8px;min-height:36px;padding:0 10px}
 #viewer #title{font-weight:500;font-size:16px}
 #viewer #pageCount{font-size:14px}
@@ -55,6 +65,22 @@ body{background:#f5f6f8;color:#202633}
 #viewer #tabs .active{color:var(--brand);font-weight:bold;background:var(--light);border-bottom-color:var(--brand)}
 #viewer .grid td.selected{outline:2px solid var(--brand);background:#edfff6}
 #viewer .grid .funnel{color:var(--brand)}
+.sheetCanvas{position:relative;overflow:clip;overflow-anchor:none}
+.grid thead{position:relative;z-index:4}
+.grid thead th{padding:0;height:32px}
+.grid td.filterHeader{position:relative}
+.grid .filterArrow{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:min(22px,90%);height:22px;border-radius:4px;background:#e1f3eb;color:#116b4e;font:17px/1 Roboto,Arial,sans-serif}
+.grid tbody td.filterBelow{padding-bottom:29px}
+.grid .filterBelow .filterArrow{top:auto;bottom:2px;left:50%;transform:translateX(-50%)}
+.grid .filtered .filterArrow{color:white;background:#116b4e}
+.grid.windowed{position:absolute;left:0}
+.grid.windowed tbody tr{height:32px}
+.grid.windowed tbody td,.grid.windowed tbody th{height:32px;padding:0 4px;line-height:30px;white-space:nowrap;text-overflow:ellipsis}
+.grid.windowed .spill>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid.windowed tbody td.filterHeader{white-space:pre-wrap;line-height:normal;padding-top:5px}
+.grid.windowed tbody td.filterBelow{padding-bottom:29px}
+#filterPanel select,#upperLimit{font:inherit;padding:10px;width:100%;margin-top:8px;background:#f6f7fb;border:1px solid #dfe4ec;border-radius:10px}
+#filterPanel{overflow:auto}
 #formula{display:flex;gap:6px;align-items:center;background:white;border-bottom:1px solid #dce1e6;flex:none}
 #formula button{color:var(--brand);font-weight:600;min-width:46px}
 #formula #address{font-size:14px;padding:0 10px;border-right:1px solid #e5e8eb}
