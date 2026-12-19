@@ -156,6 +156,7 @@ async function toggleEditor(){
             }
             $('fields').hidden=!starting;
             pane.hidden=starting;
+            updateCount();
             if(!starting && fitting)fitWidth();
         }
         editor.active=starting;

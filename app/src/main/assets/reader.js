@@ -3,11 +3,67 @@ const $=id=>document.getElementById(id);
 const content=$('page'), tabs=$('tabs'), pane=$('content');
 let scale=1, fitting=false, pinch=null;
 const bounds=$('bounds');
+const pageCount=$('pageCount');
+let pageStarts=[],pageFrame=0;
+function measurePages(){
+    pageStarts=[];
+    const word=editor?.ext==='docx';
+    const sheets=content.querySelectorAll(word?'section.docx':'.docPage');
+    const origin=content.getBoundingClientRect().top;
+    for(const sheet of sheets){
+        const top=(sheet.getBoundingClientRect().top-origin)/scale;
+        const css=getComputedStyle(sheet);
+        const margins=parseFloat(css.paddingTop)+parseFloat(css.paddingBottom);
+        const height=parseFloat(css.minHeight)||1123;
+        // A continuous section without Word pagination markers may span several sheets.
+        const usable=Math.max(1,height-margins);
+        const count=Math.max(1,Math.ceil((sheet.offsetHeight-margins-2)/usable));
+        for(let i=0;i<count;i++)pageStarts.push(top+i*sheet.offsetHeight/count);
+    }
+    updateCount();
+}
+function updateCount(){
+    pageCount.hidden=!pageStarts.length || pane.hidden;
+    if(pageCount.hidden)return;
+    const scroll=pane.scrollTop, max=pane.scrollHeight-pane.clientHeight;
+    const focus=(scroll+pane.clientHeight/2)/scale;
+    let index=0;
+    if(scroll>1){
+        if(scroll>=max-1)index=pageStarts.length-1;
+        else{
+            let end=pageStarts.length;
+            while(index+1<end){
+                const mid=(index+end)>>1;
+                if(pageStarts[mid]<=focus)index=mid;
+                else end=mid;
+            }
+        }
+    }
+    pageCount.textContent=(index+1)+'/'+pageStarts.length;
+    pageCount.setAttribute('aria-label','Страница '+(index+1)+' из '+pageStarts.length+'. Перейти к странице');
+}
+function countAfterScroll(){
+    if(!pageStarts.length || pageFrame)return;
+    pageFrame=requestAnimationFrame(()=>{pageFrame=0;updateCount()});
+}
+pane.addEventListener('scroll',countAfterScroll,{passive:true});
+pageCount.onclick=()=>{
+    const n=Number(prompt('Номер страницы от 1 до '+pageStarts.length,pageCount.textContent.split('/')[0]));
+    if(!Number.isInteger(n) || n<1 || n>pageStarts.length)return;
+    const start=pageStarts[n-1],end=pageStarts[n]??pageHeight;
+    if((end-start)*scale<pane.clientHeight){
+        fitting=false;
+        zoomTo(pane.clientHeight/(end-start)+.01,0,0);
+    }
+    pane.scrollTo(0,n===1?0:start*scale);
+    updateCount();
+};
 let pageWidth=1,pageHeight=1;
 function paint(){
     bounds.style.width=Math.ceil(pageWidth*scale)+'px';
     bounds.style.height=Math.ceil(pageHeight*scale)+'px';
     content.style.transform='scale('+scale+')';
+    countAfterScroll();
 }
 function layout(width){
     content.style.width=Math.ceil(width)+'px';
@@ -20,7 +76,9 @@ if(window.ResizeObserver)new ResizeObserver(()=>{
     if(!content.childElementCount)return;
     pageHeight=content.scrollHeight;
     paint();
+    if(pageStarts.length && !pane.hidden)measurePages();
 }).observe(content);
+if(window.ResizeObserver)new ResizeObserver(countAfterScroll).observe(pane);
 function zoomTo(value,x=pane.clientWidth/2,y=pane.clientHeight/2){
     const next=Math.max(.05,Math.min(4,value));
     const ratio=next/scale;
@@ -87,6 +145,8 @@ $('back').onclick=()=>leaveDocument();
 $('clear').onclick=()=>{Reader.clear();recent([])};
 recent(JSON.parse(Reader.recent()));
 function loading(){
+    pageStarts=[];
+    pageCount.hidden=true;
     scale=1;
     fitting=false;
     content.style.transform='none';
@@ -124,11 +184,13 @@ async function readFile(name){
     }catch(error){console.error(error);failed()}
 }
 async function renderFile(data,ext){
+        pageStarts=[];
+        pageCount.hidden=true;
         disposeSlides();
         content.replaceChildren();
         tabs.replaceChildren();
         if(ext==='docx'){
-            await docx.renderAsync(data,content,null,{ignoreWidth:false,ignoreHeight:false,ignoreFonts:true,renderAltChunks:false,useBase64URL:true});
+            await docx.renderAsync(data,content,null,{ignoreWidth:false,ignoreHeight:false,ignoreFonts:true,breakPages:true,ignoreLastRenderedPageBreak:false,renderAltChunks:false,useBase64URL:true});
             const pages=Array.from(content.querySelectorAll('section.docx'));
             fitting=true;
             layout(Math.max(1,...pages.map(p=>p.offsetWidth||794))+16);
@@ -136,6 +198,7 @@ async function renderFile(data,ext){
         else if(ext.startsWith('xls'))await workbook(data);
         else legacy(data,ext);
         if(ext!=='docx' && ext!=='pptx' && !ext.startsWith('xls'))layout(pane.clientWidth);
+        if(ext==='docx'||ext==='doc')measurePages();
 }
 async function workbook(data){
     const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true,cellNF:true});
@@ -412,6 +475,14 @@ function legacy(data,ext){
     }
     const text=parts.join(ext==='ppt'?'\n':'').replace(/\r|\v/g,'\n').replace(/\x07/g,'\t').replace(/[\x00-\x08\x0e-\x1f]/g,'').trim();
     if(!text)throw Error('No text');
+    if(ext==='doc'){
+        for(const section of text.split('\f')){
+            const page=add(content,'article','','paper docPage');
+            add(page,'div','Текстовый просмотр · примерная разбивка','label');
+            add(page,'div',section);
+        }
+        return;
+    }
     const card=add(content,'article','','paper');
     add(card,'div','Текстовый просмотр','label');
     add(card,'div',text);

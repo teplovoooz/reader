@@ -44,7 +44,8 @@ nav{height:58px;background:white;padding-right:15px;border-bottom:1px solid #e3e
 .label{font-size:13px;font-weight:bold;color:#ac492b;margin-bottom:14px}
 [hidden]{display:none!important}
 #tools{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 12px;background:#e6edff;font-size:13px;flex-shrink:0}
-#save{background:#2347c7;color:white;border-radius:12px;padding:0 12px;white-space:nowrap;font-weight:bold}
+#hint{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+#save{flex:none;background:#2347c7;color:white;border-radius:12px;padding:0 12px;white-space:nowrap;font-weight:bold}
 #save:disabled{opacity:.5}
 #fields{overflow:auto;flex:1;padding:12px 14px 40vh}
 #fields label{display:block;color:#526085;font-size:13px;margin:10px auto 16px;max-width:760px}
@@ -54,12 +55,19 @@ nav{height:58px;background:white;padding-right:15px;border-bottom:1px solid #e3e
 #viewer.busy{pointer-events:none}
 #viewer.busy #fields{opacity:.6}
 #title{min-width:0}
+#pageCount{flex:none;padding:0 6px;font-size:15px;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+#viewer:has(#fields:not([hidden])) #pageCount{display:none}
 #edit{font-size:14px;flex:none;white-space:nowrap;background:#2347c7;color:white;padding:0 12px;border-radius:12px;font-weight:bold}
 nav{flex-shrink:0}
-#editBar,.slideActions{display:flex;align-items:center;overflow-x:auto;background:white;flex-shrink:0;padding:0 6px;gap:4px}
-#editBar button,.slideActions button{white-space:nowrap;min-width:40px;font-size:15px}
-#editBar input{width:36px;height:32px;flex-shrink:0;border:none;background:none}
-#editBar b{white-space:nowrap;font-size:13px;color:#526085;padding:6px}
+#editBar{background:white;flex:none;max-height:34vh;overflow-y:auto;border-bottom:1px solid #e3e7ed}
+.editActions,.formatActions,.slideActions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px 8px;flex:none}
+.editActions>*,.formatActions>*,.slideActions>*{flex:none;white-space:nowrap}
+#editBar button,.slideActions button{min-width:44px;padding:0 10px;font-size:14px;border-radius:9px}
+#editBar button:active,#editBar button[aria-expanded=true]{background:#e6edff}
+.editActions button:last-child{margin-left:auto;background:#f1f4fa}
+.formatActions{border-top:1px solid #e3e7ed;background:#f8faff}
+#editBar input{width:44px;height:40px;padding:6px;border:none;background:none}
+#editBar b{font-size:13px;color:#526085;padding:6px;background:#eef2f8;border-radius:6px}
 .grid td.selected{outline:2px solid #2347c7;outline-offset:-2px}
 .block{max-width:760px;margin:auto}
 .slideActions{border-radius:12px;background:#e6edff;margin-top:12px}

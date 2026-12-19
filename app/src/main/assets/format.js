@@ -9,6 +9,7 @@ function selectField(el,key,path){
     editor.selected?.el.classList.remove('selected');
     editor.selected={el,key,path};
     el.classList.add('selected');
+    $('target').hidden=false;
     $('target').textContent=typeof key==='string'?key.split(':')[1]:'Текст';
 }
 function setStyle(prop,value){
@@ -31,16 +32,28 @@ function applyStyle(el,style){
     if(style.align)el.style.textAlign=style.align;
 }
 function showBar(active){
-    const bar=$('editBar');
-    bar.hidden=!active;
-    bar.replaceChildren();
+    const toolbar=$('editBar');
+    toolbar.hidden=!active;
+    toolbar.replaceChildren();
+    toolbar.scrollTop=0;
     editor.selected=null;
     if(!active)return;
     const excel=editor.ext==='xlsx';
-    add(bar,'b',excel?'Ячейка':'Текст').id='target';
-    if(editor.ext==='docx')action(bar,'+ Абзац',newParagraph);
-    if(excel)action(bar,'+ Ячейка',extendSheet);
-    if(excel)action(bar,'+ Лист',addSheet);
+    const actions=add(toolbar,'div','','editActions');
+    const bar=add(toolbar,'div','','formatActions');
+    const target=add(actions,'b');
+    target.id='target';
+    target.hidden=true;
+    if(editor.ext==='docx')action(actions,'+ Абзац',newParagraph);
+    if(excel)action(actions,'+ Ячейка',extendSheet);
+    if(excel)action(actions,'+ Лист',addSheet);
+    const toggle=action(actions,'Формат ▾',()=>{
+        bar.hidden=!bar.hidden;
+        toggle.textContent=bar.hidden?'Формат ▾':'Формат ▴';
+        toggle.setAttribute('aria-expanded',String(!bar.hidden));
+    });
+    bar.hidden=true;
+    toggle.setAttribute('aria-expanded','false');
     action(bar,'Ж',()=>setStyle('b')).style.fontWeight='bold';
     action(bar,'К',()=>setStyle('i')).style.fontStyle='italic';
     action(bar,'Ч',()=>setStyle('u')).style.textDecoration='underline';
