@@ -183,7 +183,7 @@ function loading(){
     tabs.replaceChildren();
 }
 function unsupported(){
-    $('status').textContent='Выберите PDF, DOC, DOCX, PPT, PPTX, XLS или XLSX.';
+    $('status').textContent='Выберите PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT или MD.';
 }
 function tooLarge(){
     $('status').textContent='Размер файла превышает 40 МБ.';
@@ -201,17 +201,24 @@ function failed(){
 async function readFile(name,create=false,ticket=0,cached=false){
     $('title').textContent=name;
     try{
-        const ext=name.split('.').pop().toLowerCase();
+        let ext=name.split('.').pop().toLowerCase();
         const response=await fetch(create?'blank.'+ext:'document',{cache:'no-store'}).catch(()=>null);
         if(!response?.ok)return unavailable();
-        const data=await response.arrayBuffer();
-        if(!data.byteLength || data.byteLength>40*1024*1024){
+        let data=await response.arrayBuffer();
+        if((!data.byteLength && !isTextFile(ext)) || data.byteLength>40*1024*1024){
             $('status').textContent='Выберите непустой файл размером до 40 МБ.';
             return;
         }
+        const legacyOffice=ext==='doc'||ext==='ppt';
+        if(legacyOffice){
+            $('status').textContent='Подготовка документа…';
+            data=await convertOffice(data,ext);
+            ext+='x';
+        }
         resetEditor(name,ext,data);
+        editor.converted=legacyOffice;
         editor.created=create;
-        editor.writable=!create && !cached && Reader.canOverwrite();
+        editor.writable=!create && !legacyOffice && !cached && Reader.canOverwrite();
         $('viewer').dataset.type=ext.slice(0,3);
         await renderFile(data,ext);
         $('edit').hidden=!['docx','pptx','xlsx','xls'].includes(ext);
@@ -235,18 +242,19 @@ async function renderFile(data,ext){
         disposeSlides();
         content.replaceChildren();
         tabs.replaceChildren();
-        if(ext==='docx'){
+        if(isTextFile(ext))renderText(data,ext);
+        else if(ext==='docx'){
             await docx.renderAsync(data,content,null,{ignoreWidth:false,ignoreHeight:false,ignoreFonts:true,breakPages:true,ignoreLastRenderedPageBreak:false,renderAltChunks:false,useBase64URL:true});
             const pages=Array.from(content.querySelectorAll('section.docx'));
             await Promise.all([...content.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));
             await document.fonts.ready;
+            typesetSymbols(content);
             fitting=true;
             layout(Math.max(1,...pages.map(p=>p.offsetWidth||794))+16);
         }else if(ext==='pptx')await slides(data);
         else if(ext.startsWith('xls'))await workbook(data);
-        else legacy(data,ext);
-        if(ext!=='docx' && ext!=='pptx' && !ext.startsWith('xls'))layout(pane.clientWidth);
-        if(ext==='docx'||ext==='doc')measurePages();
+        else throw Error('Unsupported file');
+        if(ext==='docx')measurePages();
 }
 async function workbook(data){
     const book=XLSX.read(data,{type:'array',cellHTML:false,cellStyles:true,cellNF:true});
@@ -361,6 +369,17 @@ function sheetTab(book,name,index){
         const pos=target?XLSX.utils.decode_cell(target):{r:0,c:0};
         const focus=Math.max(0,visible.indexOf(pos.r));
         let frame=0,grid,firstRow=-1,endRow=-1,col=-1,endC=-1;
+        root.rowAt=()=>{
+            const rows=grid.tBodies[0].rows;
+            const edge=pane.getBoundingClientRect().top+grid.tHead.offsetHeight*scale+1;
+            let lo=0,hi=rows.length;
+            while(lo+1<hi){
+                const mid=(lo+hi)>>1;
+                if(rows[mid].getBoundingClientRect().top<=edge)lo=mid;
+                else hi=mid;
+            }
+            return rows[lo]?.cells[0].textContent;
+        };
         function draw(top,left){
             const height=pane.clientHeight/scale,screen=pane.clientWidth/scale;
             const start=virtual?Math.max(0,Math.floor(top/rowSize)-40):0;
@@ -409,12 +428,14 @@ function sheetTab(book,name,index){
             if(editor.ext==='xlsx')refreshFormulas(index);
             for(const tr of body.rows)spillRow(tr);
             placeFilterArrows(grid);
+            paintSearchGrid();
         }
         function update(){
             frame=0;
             const top=pane.scrollTop/scale;
             if(virtual)draw(top,pane.scrollLeft/scale);
             grid.tHead.style.transform='translateY('+Math.max(0,top-firstRow*rowSize)+'px)';
+            if(virtual)pane.dispatchEvent(new Event('gridpaint'));
         }
         function schedule(){if(!frame)frame=requestAnimationFrame(update)}
         if(virtual)root.style.height=(visible.length*rowSize+42)+'px';
@@ -441,8 +462,11 @@ let disposeSlides=()=>{};
 // Wait for the renderer to create the images and finish its font adjustment.
 function fitSlideText(handle){
     const slide=handle.element;
+    typesetSymbols(slide);
     handle.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(!slide.isConnected || !slide.offsetHeight)return;
+        typesetSymbols(slide);
+        repaintSlideMatches();
         const bounds=slide.getBoundingClientRect();
         const ratio=bounds.height/slide.offsetHeight;
         if(!ratio)return;
@@ -530,6 +554,7 @@ async function slides(data){
                         mounted.get(target).dispose();
                         mounted.delete(target);
                         target.replaceChildren();
+                        repaintSlideMatches();
                     }
                 }
             },{root:pane,rootMargin:'120% 0px'});
@@ -545,6 +570,7 @@ async function slides(data){
         content.replaceChildren();
         add(content,'div','Упрощённый просмотр · макет слайдов недоступен','empty');
         await slideText(data);
+        typesetSymbols(content);
         layout(pane.clientWidth);
     }
 }
@@ -584,64 +610,4 @@ async function slideText(data){
         }
         if(card.childElementCount===1)add(card,'p','Нет текста или поддерживаемых изображений');
     }
-}
-function legacy(data,ext){
-    const cfb=XLSX.CFB.read(new Uint8Array(data),{type:'array'});
-    const stream=name=>{
-        const b=XLSX.CFB.find(cfb,name).content;
-        return new DataView(new Uint8Array(b).buffer);
-    };
-    function decode(view,start,size,compressed){
-        const bytes=new Uint8Array(view.buffer,start,size);
-        return new TextDecoder(compressed?'windows-1251':'utf-16le').decode(bytes);
-    }
-    const parts=[];
-    if(ext==='doc'){
-        const word=stream('WordDocument');
-        const flags=word.getUint16(10,true);
-        if(flags&256)throw Error('Encrypted');
-        const table=stream(flags&512?'1Table':'0Table');
-        let offset=word.getUint32(418,true);
-        while(table.getUint8(offset)===1)offset+=3+table.getUint16(offset+1,true);
-        if(table.getUint8(offset)!==2)throw Error('Missing piece table');
-        const count=(table.getUint32(offset+1,true)-4)/12;
-        offset+=5;
-        const limit=word.getUint32(76,true);
-        for(let i=0;i<count;i++){
-            const start=table.getUint32(offset+4*i,true);
-            if(start>=limit)break;
-            const length=Math.min(limit,table.getUint32(offset+4*i+4,true))-start;
-            const fc=table.getUint32(offset+4*(count+1)+8*i+2,true);
-            const compressed=!!(fc&0x40000000);
-            parts.push(decode(word,(fc&0x3fffffff)/(compressed?2:1),length*(compressed?1:2),compressed));
-        }
-    }else{
-        const ppt=stream('PowerPoint Document');
-        function scan(pos,end,depth){
-            if(depth>32)return;
-            while(pos+8<=end){
-                const container=(ppt.getUint16(pos,true)&15)===15;
-                const type=ppt.getUint16(pos+2,true),size=ppt.getUint32(pos+4,true);
-                pos+=8;
-                if(pos+size>end)break;
-                if(container)scan(pos,pos+size,depth+1);
-                else if(type===4000||type===4008)parts.push(decode(ppt,pos,size,type===4008));
-                pos+=size;
-            }
-        }
-        scan(0,ppt.byteLength,0);
-    }
-    const text=parts.join(ext==='ppt'?'\n':'').replace(/\r|\v/g,'\n').replace(/\x07/g,'\t').replace(/[\x00-\x08\x0e-\x1f]/g,'').trim();
-    if(!text)throw Error('No text');
-    if(ext==='doc'){
-        for(const section of text.split('\f')){
-            const page=add(content,'article','','paper docPage');
-            add(page,'div','Текстовый просмотр · примерная разбивка','label');
-            add(page,'div',section);
-        }
-        return;
-    }
-    const card=add(content,'article','','paper');
-    add(card,'div','Текстовый просмотр','label');
-    add(card,'div',text);
 }

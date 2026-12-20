@@ -32,6 +32,16 @@ body{background:#f5f6f8;color:#202633}
 #home .row{margin-top:16px}
 #home .row h2{margin:0}
 #viewer{--brand:#2157a5;--light:#eaf1fb;background:#eceef1}
+#content,#fields{scrollbar-width:none}
+#content::-webkit-scrollbar:vertical,#fields::-webkit-scrollbar:vertical{width:0}
+#scrollRail{position:fixed;right:0;width:34px;pointer-events:none;user-select:none;z-index:4}
+#scrollRail:before{content:"";position:absolute;right:6px;inset-block:0;width:3px;border-radius:4px;background:#1f29371c}
+#scrollThumb{position:absolute;right:0;top:0;width:34px;height:58px;cursor:grab;pointer-events:auto;touch-action:none;outline-offset:-2px}
+#scrollThumb:before{content:"";position:absolute;inset:3px 1px 3px auto;width:14px;border:1px solid #fff9;border-radius:12px;background:var(--brand);box-shadow:0 1px 4px #0003;opacity:.8}
+#scrollThumb:after{content:"";position:absolute;right:5px;top:50%;width:8px;height:2px;background:white;box-shadow:0 -4px white,0 4px white;border-radius:2px}
+#scrollThumb.dragging:before{width:23px;opacity:1}
+#scrollThumb.dragging:after{right:9px}
+#scrollTip{position:absolute;right:39px;top:50%;transform:translateY(-50%);white-space:nowrap;pointer-events:none;background:var(--brand);color:white;font-size:14px;font-weight:600;line-height:1.3;padding:8px 12px;border-radius:9px;box-shadow:0 2px 6px #0003;font-variant-numeric:tabular-nums}
 #viewer[data-type=xls]{--brand:#116b4e;--light:#e4f3ec}
 #viewer[data-type=ppt]{--brand:#b64221;--light:#ffede7}
 #viewer nav{height:54px;padding:0 9px 0 0;gap:4px;background:var(--brand);color:white;border:0}
@@ -43,8 +53,38 @@ body{background:#f5f6f8;color:#202633}
 #findBar button{color:var(--brand);font-size:21px;width:36px;min-height:40px}
 #findBar button:disabled{opacity:.35}
 #findCount{font-size:13px;color:#425169;max-width:28%;overflow-wrap:anywhere}
-.findMark{position:absolute;background:#ffc40070;outline:2px solid #e98900;pointer-events:none;z-index:8}
-#page .grid td.findCell{background:#ffdf72;outline:2px solid #b65b00;outline-offset:-2px}
+.findMark{position:absolute;background:#ffdd005c;pointer-events:none;z-index:8}
+.findMark.current{background:#ff770060;outline:2px solid #b54400;z-index:9}
+::highlight(allread-results){color:#202638;background-color:#ffea70}
+::highlight(allread-current){color:#341600;background-color:#ff943e;text-decoration:underline}
+#page .grid td.findOther,#fields textarea.findOther{background:#fff195}
+#page .grid td.findCell,#fields textarea.findCell{background:#ffb15e;outline:2px solid #b44600;outline-offset:-2px}
+.mathAtom{display:inline-block;white-space:nowrap;line-height:1;letter-spacing:normal}
+.mathHat,.mathBar{position:relative;display:inline-block}
+.mathHat:before,.mathBar:before{content:"";position:absolute;left:50%;bottom:100%;width:.56em;height:.06em;background:currentColor;transform:translateX(-50%)}
+.mathHat:before{height:.18em;clip-path:polygon(0 100%,0 65%,50% 0,100% 65%,100% 100%,50% 40%)}
+.mathScripts{display:inline-grid;vertical-align:baseline;font-size:.7em;line-height:1;margin-left:.04em}
+.mathScripts>span{position:relative;grid-area:1/1}
+.mathSub{top:.32em}
+.mathSup{top:-.58em}
+#page math,#stage math{font-family:math,serif;line-height:normal;white-space:nowrap;overflow:visible}
+#recent .txt,#recent .md,#recent .markdown{background:#eee9ff;color:#523c92}
+#viewer[data-type=txt],#viewer[data-type=md],#viewer[data-type=mar]{--brand:#53438c}
+#viewer:is([data-type=txt],[data-type=md],[data-type=mar]) #content{background:white}
+.textDocument{padding:20px 18px 24px;background:#fff;line-height:1.58;color:#1b263b;overflow-wrap:anywhere}
+.plainChunk,.textDocument pre{white-space:pre-wrap;tab-size:4}
+.textDocument h1,.textDocument h2,.textDocument h3{line-height:1.25;margin:1.1em 0 .45em}
+.textDocument h1{font-size:1.65em}.textDocument h2{font-size:1.35em}
+.textDocument>:first-child{margin-top:0}
+.textDocument p{margin:.65em 0}
+.textDocument code,.textDocument pre{background:#f0f3f8;border-radius:5px;font: .9em/1.5 monospace;padding:.15em .3em}
+.textDocument pre{padding:12px}
+.textDocument blockquote{margin:12px 0;border-left:3px solid #7160ae;padding-left:12px;color:#4d5770}
+.textDocument ul,.textDocument ol{padding-left:24px}
+.textDocument .mdLink{color:#55489b;text-decoration:underline}
+.textDocument table{border-collapse:collapse;max-width:100%}
+.textDocument th,.textDocument td{border:1px solid #d6deea;padding:5px 8px;text-align:left}
+.textDocument th{background:#f0f3f8}
 #fields textarea.findCell{box-shadow:inset 0 0 0 2px #e98900}
 #viewer #edit{background:white;color:var(--brand);border-radius:8px;min-height:36px;padding:0 10px}
 #viewer #title{font-weight:500;font-size:16px}
@@ -70,7 +110,7 @@ body{background:#f5f6f8;color:#202633}
 #viewer .grid .funnel{color:var(--brand)}
 .sheetCanvas{position:relative;overflow:clip;overflow-anchor:none}
 .grid thead{position:relative;z-index:4}
-.grid thead th{padding:0;height:32px}
+.grid thead th{padding:0;height:32px;position:static}
 .grid td.filterHeader{position:relative}
 .grid .filterArrow{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:min(22px,90%);height:22px;border-radius:4px;background:#e1f3eb;color:#116b4e;font:17px/1 Roboto,Arial,sans-serif}
 .grid tbody td.filterBelow{padding-bottom:29px}

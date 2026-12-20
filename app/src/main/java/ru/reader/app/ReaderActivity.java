@@ -307,10 +307,15 @@ public class ReaderActivity extends Activity {
                 if(previous==null)try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null && c.moveToFirst() && c.getString(0)!=null)name=c.getString(0);
                 }catch(Exception ignored){}
-                if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?|pdf)")){
-                    if("application/pdf".equals(getContentResolver().getType(uri)))name=(name==null?"Документ":name)+".pdf";
+                String supported="(?i).+[.](docx?|pptx?|xlsx?|pdf|txt|md|markdown)";
+                if(name==null || !name.matches(supported)){
+                    String mime=getContentResolver().getType(uri);
+                    if(name==null)name="Документ";
+                    if("application/pdf".equals(mime))name+=".pdf";
+                    else if("text/plain".equals(mime))name+=".txt";
+                    else if("text/markdown".equals(mime)||"text/x-markdown".equals(mime)||"application/markdown".equals(mime))name+=".md";
                 }
-                if(name==null || !name.matches("(?i).+[.](docx?|pptx?|xlsx?|pdf)")) {
+                if(!name.matches(supported)) {
                     runOnUiThread(()->{if(ticket==generation)web.evaluateJavascript("unsupported()",null);});
                     return;
                 }

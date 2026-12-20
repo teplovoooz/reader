@@ -22,7 +22,7 @@
 <button data-type="pptx"><svg viewBox="0 0 64 72"><rect x="1" y="14" width="62" height="44" rx="5"/><path d="M34 28h17M34 36h17M34 44h12M21 25a11 11 0 1 0 10 11H21z"/></svg>Презентация</button>
 </div>
 <button id="pick"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 19V5q0-1 1-1h6l2 3h8v4M3 19l3-8h16l-3 8z"/></svg>Открыть файл</button>
-<div class="types">PDF · Word · Excel · PowerPoint</div>
+<div class="types">PDF · Word · Excel · PowerPoint · TXT · MD</div>
 <div class="row"><h2>Недавние</h2><button id="clear">Очистить</button></div>
 <div id="recent"></div>
 </main>
@@ -42,9 +42,10 @@
 <div id="fields" hidden></div>
 <div id="formula" hidden><button id="address" aria-label="Перейти к ячейке">A1</button><i>ƒx</i><input id="value" aria-label="Значение или формула" autocomplete="off" placeholder="Значение или формула"><button id="enterCell" aria-label="Ввести">✓</button></div>
 <div id="tabs"></div><div id="status"></div><div id="content"><div id="bounds"><div id="page"></div></div></div>
+<div id="scrollRail" hidden><div id="scrollThumb" role="scrollbar" aria-label="Быстрая прокрутка" aria-controls="content" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span id="scrollTip" hidden></span></div></div>
 </div>
 <div id="show" hidden><div id="stage"></div><footer><button id="exitShow">Закрыть</button><button id="prev" aria-label="Предыдущий слайд">‹</button><button id="position" aria-label="Перейти к слайду"></button><button id="next" aria-label="Следующий слайд">›</button></footer></div>
-<script src="zip.js"></script><script src="word.js"></script><script src="excel.js"></script><script src="reader.js"></script>
+<script src="zip.js"></script><script src="word.js"></script><script src="excel.js"></script><script src="legacy.js"></script><script src="text.js"></script><script src="equations.js"></script><script src="reader.js"></script>
 <div id="readSlide" hidden><nav><strong id="textTitle"></strong><button id="closeSlideText">Закрыть</button></nav><article id="slideText"></article></div>
 <div id="filterBox" hidden><div id="filterPanel">
 <strong id="filterTitle"></strong>
@@ -64,4 +65,4 @@
 <div id="values"></div>
 <div class="filterActions"><button id="cancelFilter">Отмена</button><button id="clearFilter">Сбросить</button><button id="applyFilter">Применить</button></div>
 </div></div>
-<script src="editor.js"></script><script src="filters.js"></script><script src="format.js"></script><script src="calc.js"></script><script src="office.js"></script><script src="pdf.js"></script><script src="find.js"></script></body></html>
+<script src="editor.js"></script><script src="filters.js"></script><script src="format.js"></script><script src="calc.js"></script><script src="office.js"></script><script src="pdf.js"></script><script src="find.js"></script><script src="scroll.js"></script></body></html>

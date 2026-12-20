@@ -10,7 +10,9 @@ $('edit').before(findButton);
 let findVersion=0,findTimer,results=[],positionInFile=-1;
 function clearMarks(){
     content.querySelectorAll('.findMark').forEach(el=>el.remove());
-    document.querySelectorAll('.findCell').forEach(el=>el.classList.remove('findCell'));
+    CSS.highlights?.delete('allread-results');
+    CSS.highlights?.delete('allread-current');
+    document.querySelectorAll('.findCell,.findOther').forEach(el=>el.classList.remove('findCell','findOther'));
 }
 function findStatus(text){
     $('findCount').textContent=text;
@@ -66,15 +68,16 @@ function textHits(root,query,visit){
     while((node=walk.nextNode())){
         if(!node.length || node.parentElement.closest('style,script,button,.label'))continue;
         runs.push({node,start:text.length});
-        text+=node.data;
+        text+=node.parentElement.dataset?.original??node.data;
     }
     occurrences(text,query,i=>{
         while(runs[part+1]?.start<=i)part++;
         let end=part;
         while(runs[end+1]?.start<i+query.length)end++;
         const range=document.createRange();
-        range.setStart(runs[part].node,i-runs[part].start);
-        range.setEnd(runs[end].node,i+query.length-runs[end].start);
+        const a=runs[part],b=runs[end];
+        range.setStart(a.node,Math.min(a.node.length-1,i-a.start));
+        range.setEnd(b.node,Math.min(b.node.length,i+query.length-b.start));
         visit(range);
     });
 }
@@ -131,8 +134,8 @@ async function runFind(version){
                 findStatus((i+1)+'/'+session.pages.length+'…');
             }
         }else{
-            for(const block of content.querySelectorAll('.docx p,.paper p,.paper>div:not(.label)')){
-                textHits(block,query,range=>hits.push({range}));
+            for(const block of content.querySelectorAll('.docx p,.paper p,.paper>div:not(.label),.textDocument>*,.textDocument tr')){
+                if(block.localName!=='table')textHits(block,query,range=>hits.push({range}));
             }
         }
         if(version!==findVersion)return;
@@ -144,9 +147,55 @@ async function runFind(version){
         if(version===findVersion)findStatus('Ошибка');
     }
 }
-function markBox(x,y,w,h){
-    const mark=add(content,'div','','findMark');
+function markBox(x,y,w,h,active){
+    const mark=add(content,'div','','findMark'+(active?' current':''));
     Object.assign(mark.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+}
+function paintRanges(ranges,current){
+    if(CSS.highlights && window.Highlight){
+        const all=new Highlight(),focus=new Highlight();
+        for(const range of ranges)(range===current?focus:all).add(range);
+        CSS.highlights.set('allread-results',all);
+        CSS.highlights.set('allread-current',focus);
+    }else{
+        content.querySelectorAll('.findMark').forEach(el=>el.remove());
+        const origin=content.getBoundingClientRect();
+        for(const range of ranges)for(const r of range.getClientRects())if(r.width && r.height)
+            markBox((r.left-origin.left)/scale,(r.top-origin.top)/scale,r.width/scale,r.height/scale,range===current);
+    }
+}
+function paintSearchGrid(){
+    if(!results.length || findBar.hidden || !editor?.book)return;
+    const index=Array.from(tabs.children).findIndex(t=>t.classList.contains('active'));
+    const matches=new Set(results.filter(h=>h.index===index).map(h=>h.addr));
+    const hit=results[positionInFile];
+    for(const cell of content.querySelectorAll('td[data-addr]')){
+        if(!matches.has(cell.dataset.addr))continue;
+        cell.classList.add(hit?.index===index && hit.addr===cell.dataset.addr?'findCell':'findOther');
+    }
+}
+let slideSearchFrame;
+function repaintSlideMatches(){
+    if(findBar.hidden || !results.length || !editor?.presentation || slideSearchFrame)return;
+    slideSearchFrame=requestAnimationFrame(()=>{
+        slideSearchFrame=0;
+        if(!findBar.hidden && editor?.presentation && results[positionInFile]?.slide!==undefined)slideRanges();
+    });
+}
+function slideRanges(){
+    const ranges=[],hit=results[positionInFile];
+    let current;
+    for(const [i,page] of editor.presentation.pages.entries()){
+        if(!page.childElementCount)continue;
+        let ordinal=0;
+        textHits(page,queryField.value.trim().toLowerCase(),range=>{
+            if(hit.slide===i && hit.ordinal===ordinal)current=range;
+            ordinal++;
+            ranges.push(range);
+        });
+    }
+    paintRanges(ranges,current);
+    return current;
 }
 function stepFind(delta){
     if(!results.length)return;
@@ -160,27 +209,29 @@ function stepFind(delta){
         const locate=()=>content.querySelector('td[data-addr="'+hit.addr+'"]');
         if(!tab.classList.contains('active') || !locate())tab.showCell(hit.addr);
         target=locate();
+        paintSearchGrid();
         if(editor.active)target?.click();
     }else if(hit.input){
+        for(const item of results)if(item.input!==hit.input)item.input.classList.add('findOther');
         target=hit.input;
         target.setSelectionRange(hit.start,hit.start+query.length);
     }else if(hit.page){
-        const k=hit.page.w/hit.page.pw;
-        for(const [x,y,w,h] of hit.boxes)markBox(hit.page.x+x*k,pageStarts[hit.i]+y*k,w*k,h*k);
+        for(const item of results){
+            const k=item.page.w/item.page.pw;
+            for(const [x,y,w,h] of item.boxes)
+                markBox(item.page.x+x*k,pageStarts[item.i]+y*k,w*k,h*k,item===hit);
+        }
+        target=content.querySelector('.findMark.current');
     }else if(hit.slide!==undefined){
         jumpSlide(hit.slide);
         editor.presentation.mount(hit.slide);
-        let ordinal=0;
-        textHits(editor.presentation.pages[hit.slide],query,r=>{
-            if(ordinal++===hit.ordinal)range=r;
-        });
-    }
+        range=slideRanges();
+    }else if(range)paintRanges(results.map(r=>r.range),range);
     if(range){
-        const origin=content.getBoundingClientRect();
-        for(const r of range.getClientRects())if(r.width && r.height)
-            markBox((r.left-origin.left)/scale,(r.top-origin.top)/scale,r.width/scale,r.height/scale);
+        const r=range.getBoundingClientRect(),p=pane.getBoundingClientRect();
+        pane.scrollBy(r.left+r.width/2-p.left-p.width/2,r.top+r.height/2-p.top-p.height/2);
     }
-    if(target)target.classList.add('findCell');
-    (target||content.querySelector('.findMark'))?.scrollIntoView({block:'center',inline:'center'});
+    if(target && !hit.page)target.classList.add('findCell');
+    target?.scrollIntoView({block:'center',inline:'center'});
     if(hit.page)renderVisiblePdf();
 }

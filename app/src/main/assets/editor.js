@@ -17,11 +17,11 @@ function resetEditor(name,ext,data){
     updateSaveButtons();
 }
 function updateSaveButtons(dirty=editor.dirty){
-    $('save').disabled=editor.busy || !dirty || (!editor.created && !editor.writable);
+    $('save').disabled=editor.busy || !dirty || (!editor.created && !editor.converted && !editor.writable);
     $('saveAs').disabled=editor.busy;
 }
 function saveHint(){
-    if(editor.converted)return 'Старый формат XLS. Сохраните копию в XLSX.';
+    if(editor.converted)return 'Копия в '+editor.ext.toUpperCase()+'. Оригинал сохранится. Оформление может отличаться.';
     if(!editor.created && !editor.writable)return 'Только чтение. Выберите «Сохранить как…».';
     return editor.dirty?'Есть изменения':editor.ext==='xlsx'?'Выберите ячейку':'Введите текст';
 }
@@ -359,8 +359,8 @@ function copyDone(result,name){
 async function saveDocument(asCopy){
     if(editor.busy)return;
     commitCell();
-    const overwrite=!asCopy && !editor.created;
-    if(overwrite && (!editor.writable || editor.converted || !Reader.canOverwrite())){
+    const overwrite=!asCopy && !editor.created && !editor.converted;
+    if(overwrite && (!editor.writable || !Reader.canOverwrite())){
         editor.writable=false;
         updateSaveButtons();
         $('hint').textContent=saveHint();
@@ -380,7 +380,8 @@ async function saveDocument(asCopy){
         if(overwrite){
             if(!Reader.overwrite(expected))copyDone(-1);
         }else{
-            const name=editor.created?editor.name:editor.name.replace(/\.[^.]+$/,' — копия.'+editor.ext);
+            const name=editor.created?editor.name:editor.name.replace(/\.[^.]+$/,
+                (editor.converted && !asCopy?'':' — копия')+'.'+editor.ext);
             if(!Reader.chooseCopy(name))copyDone(-1);
         }
     }catch(error){console.error(error);copyDone(-1)}
